@@ -473,10 +473,13 @@ function deleteMicroGoal(id,gid){
 }
 function addMicroAmount(id,gid){
   const x=db.items.find(a=>a.id===id),g=x?.microGoals?.find(a=>a.id===gid);if(!x||!g||unitOf(x)==='minute')return;
+  if(!guardGoldEntry(x))return;
   const raw=prompt('Eklenecek '+unitLabel(unitOf(x))+':','1');if(raw===null)return;
   const amount=Number(raw.replace(',','.'));if(!Number.isFinite(amount)||amount<=0){alert('Geçerli bir miktar gir.');return}
+  const remaining=goldRemainingToday(x);if(amount>remaining+1e-9){alert(`Altın tik üst sınırını aşamazsın. Bugün en fazla ${Number(remaining.toFixed(2))} ${unitLabel(unitOf(x))} ekleyebilirsin.`);return;}
   db.sessions.push({id:x.id,goalId:g.id,day:dayKey(),amount,unit:unitOf(x),createdAt:Date.now()});
-  save();renderAll();toast('Mikro hedefe ilerleme eklendi');
+  if(goldGoalFor(x,monthKey())>0&&goldTodayValue(x)+amount+1e-9>=goldGoalFor(x,monthKey()))x.goldLockUntil=goldLockUntilForToday();
+  save();renderAll();if(goldIsLocked(x))goldLockMessage();else toast('Mikro hedefe ilerleme eklendi');
 }
 function renderMicroGoals(x){
   const goals=x.microGoals||[],u=unitOf(x),label=u==='minute'?'saat':unitLabel(u);
@@ -493,13 +496,16 @@ function renderMicroGoals(x){
 function openDetail(id){current=id;go('detail')}
 function addAmount(id){
   let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)==='minute')return;
+  if(!guardGoldEntry(x))return;
   let v=prompt('Kaç '+unitLabel(unitOf(x))+' tamamladın?','1');if(v===null)return;
   let amount=Number(v.replace(',','.'));if(!Number.isFinite(amount)||amount<=0){alert('Lütfen sıfırdan büyük geçerli bir sayı gir.');return}
-  db.sessions.push({id:x.id,day:dayKey(),amount,unit:unitOf(x),createdAt:Date.now()});ensureMonthlyGoals();save();renderAll();toast(amount+' '+unitLabel(unitOf(x))+' eklendi')
+  const remaining=goldRemainingToday(x);if(amount>remaining+1e-9){alert(`Altın tik üst sınırını aşamazsın. Bugün en fazla ${Number(remaining.toFixed(2))} ${unitLabel(unitOf(x))} ekleyebilirsin.`);return;}
+  db.sessions.push({id:x.id,day:dayKey(),amount,unit:unitOf(x),createdAt:Date.now()});ensureMonthlyGoals();
+  if(goldGoalFor(x,monthKey())>0&&goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey()))x.goldLockUntil=goldLockUntilForToday();
+  save();renderAll();if(goldIsLocked(x))goldLockMessage();else toast(amount+' '+unitLabel(unitOf(x))+' eklendi')
 }
-
 function start(id){
-  let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute')return;if(x.running)return;
+  let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute')return;if(!guardGoldEntry(x))return;if(x.running)return;
   // Duraklatılmış seans varsa sıfırlamadan kaldığı yerden devam et.
   if(x.paused===true&&x.sessionStartedAt&&Number(x.elapsed)>0){
     x.started=Date.now();x.running=true;x.paused=false;
@@ -521,7 +527,7 @@ function start(id){
   save();renderAll();toast(x.activeGoalId?x.name+' · mikro hedef seansı başladı':x.name+' seansı başladı')
 }
 function editTimer(id){
-  let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute')return;
+  let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute')return;if(!guardGoldEntry(x))return;
   const currentSeconds=(x.running||x.paused)?elapsed(x):0;
   const currentText=fmt(currentSeconds);
   const answer=prompt('Kronometre süresini değiştir. HH:MM:SS veya dakika olarak yaz. Örnek: 00:25:30 ya da 25,5. Sıfır yazarak sıfırlayabilirsin.',currentText);
@@ -534,9 +540,14 @@ function editTimer(id){
     const minutes=Number(value.replace(',','.'));if(!Number.isFinite(minutes)||minutes<0){alert('Geçerli bir süre gir.');return}
     seconds=Math.round(minutes*60);
   }
+  const loggedTodaySeconds=db.sessions.filter(z=>z.id===x.id&&z.day===dayKey()&&(z.unit||'minute')==='minute').reduce((n,z)=>n+(Number(z.seconds)||0),0);
+  const activeGoldGoal=goldGoalFor(x,monthKey());
+  const remainingSeconds=activeGoldGoal>0?Math.max(0,activeGoldGoal*60-loggedTodaySeconds):Infinity;
+  if(seconds>remainingSeconds+0.5){alert(`Altın tik üst sınırını aşamazsın. Bugün kronometreye en fazla ${fmt(Math.floor(remainingSeconds))} daha ekleyebilirsin.`);return;}
   const wasRunning=!!x.running;
   x.elapsed=seconds;x.started=wasRunning?Date.now():0;x.paused=!wasRunning;
   x.sessionStartedAt=seconds>0?(x.sessionStartedAt||Date.now()):0;
+  if(activeGoldGoal>0&&loggedTodaySeconds+seconds+1e-9>=activeGoldGoal*60){if(!x.running){x.started=Date.now();x.running=true;x.paused=false;}finish(x.id);return;}
   save();renderAll();toast('Kronometre süresi güncellendi');
 }
 function finish(id){
@@ -549,6 +560,8 @@ function finish(id){
   }else if(x.paused===true){
     seconds=Math.max(0,Math.floor(x.elapsed||0));
   }else return;
+  const goldGoal=goldGoalFor(x,monthKey()),loggedToday=db.sessions.filter(z=>z.id===x.id&&z.day===dayKey()&&(z.unit||'minute')==='minute').reduce((n,z)=>n+(Number(z.seconds)||0),0);
+  if(goldGoal>0)seconds=Math.min(seconds,Math.max(0,Math.floor(goldGoal*60-loggedToday)));
   const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;
   const passed=!minSec||seconds>=minSec;
   if(seconds>0&&minSec&&!passed){
@@ -557,7 +570,8 @@ function finish(id){
   }
   if(seconds>0){db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:dayKey(new Date(x.sessionStartedAt||x.started||Date.now())),seconds,startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:passed});}
   x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.paused=true;x.running=false;x.activeGoalId='';
-  ensureMonthlyGoals();save();renderAll();toast('Çalışma kaydedildi');
+  if(goldGoal>0&&dailyValue(x.id,dayKey())+1e-9>=goldGoal)x.goldLockUntil=goldLockUntilForToday();
+  ensureMonthlyGoals();save();renderAll();if(goldIsLocked(x))goldLockMessage();else toast('Çalışma kaydedildi');
 }
 function editItem(id){
   let x=db.items.find(a=>a.id===id);if(!x)return;
@@ -623,12 +637,12 @@ function renderDetail(){
   $('detailContent').innerHTML=`<div class="panel"><div class="muted">SORUMLULUK · ${unitLabel(u).toLocaleUpperCase('tr-TR')}</div><h2>${esc(x.name)}</h2>${progressControls}<hr style="border:0;border-top:1px solid var(--line);margin:17px 0"><div class="numbers"><strong>Bugün: ${Number(todayValue.toFixed(1))} / ${x.daily} ${unitLabel(u)}</strong><span>${todayValue>=x.daily?'✓ Hedef tamamlandı':`${Number(Math.max(0,x.daily-todayValue).toFixed(1))} ${unitLabel(u)} kaldı`}</span></div><div class="bar"><i style="width:${Math.min(100,todayValue/x.daily*100)}%;background:${x.color}"></i></div><div class="long"><span>Toplam ilerleme</span><strong>${longTotal}</strong></div><div class="long"><span>🏅 Günlük altın tik hedefi</span><strong>${goldGoalFor(x)>0?`${goldGoalFor(x)} ${unitLabel(u)}`:'Kapalı'}</strong></div><p class="muted">Uzun vadeli hedef: %${Math.min(100,total/goal*100).toFixed(1)}</p><div class="row"><button class="secondary" onclick="manageMonthlyGoals('${x.id}')">Aylık hedefleri göster / gizle</button><button class="secondary" onclick="editItem('${x.id}')">Düzenle</button><button class="secondary" onclick="archive('${x.id}')">Arşive taşı</button><button class="danger" onclick="deleteItem('${x.id}')">Kalıcı olarak sil</button></div></div><div id="monthlyGoalsEditor" hidden></div>${renderMicroGoals(x)}<div class="panel"><details class="collapsibleSection"><summary><strong>Son kayıtlar</strong><span class="muted">Göster / gizle</span></summary><div id="sessionRows">${db.sessions.filter(s=>s.id===x.id).slice().reverse().slice(0,20).map(s=>{let idx=db.sessions.indexOf(s),v=sessionValue(s,x);return `<div class="long"><span>${s.day}${s.goalId?` · ${esc((x.microGoals||[]).find(g=>g.id===s.goalId)?.name||'Mikro hedef')}`:''}</span><strong>${u==='minute'?fmt(s.seconds||0):`${v} ${unitLabel(u)}`}</strong><button class="smallbtn" onclick="editSession('${idx}')">Düzenle</button><button class="smallbtn" onclick="deleteSession('${idx}')">Sil</button></div>`}).join('')||'<p class="muted">Henüz kayıt yok.</p>'}</div></details></div>`
 }
 function editSession(i){
-  let s=db.sessions[Number(i)];if(!s)return;let x=db.items.find(a=>a.id===s.id);if(!x)return;let u=unitOf(x);
+  let s=db.sessions[Number(i)];if(!s)return;let x=db.items.find(a=>a.id===s.id);if(!x)return;if(s.day===dayKey()&&!guardGoldEntry(x))return;let u=unitOf(x);
   let initial=u==='minute'?((s.seconds||0)/60).toFixed(2):(s.amount||0),label=unitLabel(u);
   let m=prompt('Yeni değer ('+label+'):',initial);if(m===null)return;let value=Number(m.replace(',','.'));
-  if(Number.isFinite(value)&&value>0){if(u==='minute'){s.seconds=Math.round(value*60);if(Number(s.minSessionSeconds)>0)s.sessionPassed=s.seconds>=Number(s.minSessionSeconds);}else s.amount=value;save();renderAll()}else alert('Lütfen sıfırdan büyük geçerli bir değer gir.')
+  if(Number.isFinite(value)&&value>0){if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0){const other=db.sessions.filter((z,j)=>z.id===x.id&&z.day===dayKey()&&j!==Number(i)).reduce((n,z)=>n+(u==='minute'?(Number(z.seconds)||0)/60:(Number(z.amount)||0)),0);if(other+value>goldGoalFor(x,monthKey())+1e-9){alert('Altın tik günlük üst sınırını aşan kayıt kabul edilmedi.');return;}}if(u==='minute'){s.seconds=Math.round(value*60);if(Number(s.minSessionSeconds)>0)s.sessionPassed=s.seconds>=Number(s.minSessionSeconds);}else s.amount=value;if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0&&dailyValue(x.id,dayKey())+1e-9>=goldGoalFor(x,monthKey()))x.goldLockUntil=goldLockUntilForToday();save();renderAll()}else alert('Lütfen sıfırdan büyük geçerli bir değer gir.')
 }
-function deleteSession(i){if(confirm('Bu kayıt silinsin mi?')){db.sessions.splice(Number(i),1);save();renderAll()}}
+function deleteSession(i){const s=db.sessions[Number(i)],x=s&&db.items.find(a=>a.id===s.id);if(s&&x&&s.day===dayKey()&&goldIsLocked(x)){goldLockMessage();return;}if(confirm('Bu kayıt silinsin mi?')){db.sessions.splice(Number(i),1);save();renderAll()}}
 function fillSelects(){
   let cal=$('calWho'),cv=cal.value;
   cal.innerHTML='<option value="all">Tüm sorumluluklar</option>'+db.items.filter(x=>!x.archived).map(x=>`<option value="${x.id}">${esc(x.name)} · ${unitLabel(unitOf(x))}</option>`).join('');
@@ -1022,6 +1036,34 @@ function goldGoalFor(x,mk=monthKey()){
  if(prior)return Math.max(0,Number(goals[prior])||0);
  const legacy=Number(x.goldDailyGoal);return Number.isFinite(legacy)&&legacy>0?legacy:0;
 }
+function goldLockUntilForToday(){return startOfDay(addDaysKey(dayKey(),1))+60*1000;}
+function goldLockMessage(){toast('🏅 Altın tik hedefine ulaştın. Bugünlük tamam! Yarın 00:01’de tekrar gelebilirsin.');}
+function goldTodayValue(x){return dailyValue(x.id,dayKey());}
+function goldRemainingToday(x){const goal=goldGoalFor(x,monthKey());return goal>0?Math.max(0,goal-goldTodayValue(x)):Infinity;}
+function goldIsLocked(x){
+ if(!x)return false;
+ if(Number(x.goldLockUntil)>Date.now())return true;
+ if(goldGoalFor(x,monthKey())<=0)return false;
+ return goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey());
+}
+function lockGoldToday(x){if(!x||goldGoalFor(x,monthKey())<=0)return;x.goldLockUntil=goldLockUntilForToday();save();}
+function guardGoldEntry(x){if(goldIsLocked(x)){goldLockMessage();return false;}return true;}
+function enforceGoldTimerLimits(){
+ const today=dayKey();let changed=false;
+ db.items.filter(x=>!x.archived&&goldGoalFor(x,monthKey())>0).forEach(x=>{if(goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey())&&Number(x.goldLockUntil)<=Date.now()){x.goldLockUntil=goldLockUntilForToday();changed=true;}});
+ db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running&&goldGoalFor(x,monthKey())>0).forEach(x=>{
+  const goalSeconds=goldGoalFor(x,monthKey())*60;
+  const logged=db.sessions.filter(z=>z.id===x.id&&z.day===today&&(z.unit||'minute')==='minute').reduce((n,z)=>n+(Number(z.seconds)||0),0);
+  const live=Math.max(0,elapsed(x));
+  const remaining=Math.max(0,goalSeconds-logged);
+  if(live+0.25<remaining)return;
+  const seconds=Math.max(0,Math.floor(remaining));
+  if(seconds>0){const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:today,seconds,startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:!minSec||seconds>=minSec});}
+  x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.paused=true;x.running=false;x.activeGoalId='';x.goldLockUntil=goldLockUntilForToday();changed=true;
+  toast('🏅 '+x.name+': Altın tik hedefine ulaştın. Bugünlük çalışma tamamlandı. Yarın 00:01’de tekrar açılacak.');
+ });
+ if(changed)save();
+}
 function goldValueFor(id,k){return k===dayKey()?dailyValue(id,k):totalFor(id,k);}
 function goldStatusFor(x,k){const goal=goldGoalFor(x,monthKey(k));if(!goal||k<String(x.createdAt||dayKey()).slice(0,10))return 'none';return goldValueFor(x.id,k)+1e-9>=goal?'gold':'pending';}
 function goldMonthlyEditorRows(x,count=12){
@@ -1178,24 +1220,12 @@ function updateNegativeTimerDisplays(){
     if(status){const st=db.negativeStatuses[negativeStatusKey(h.id,dayKey())]||'';status.textContent=st==='missed'?'✕ Bozuldu':st==='done'?'✓ Korundu':'Bekliyor';}
   });
 }
-function checkGoldThresholds(){
- const today=dayKey();
- db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running&&goldGoalFor(x)>0).forEach(x=>{
-  if(x.goldPromptedDate===today)return;
-  const totalSeconds=todayLive(x.id),targetSeconds=goldGoalFor(x)*60;
-  if(totalSeconds+0.5<targetSeconds)return;
-  x.goldPromptedDate=today;save();
-  const keepGoing=confirm(`🏅 ${x.name}: Altın tik hedefin olan ${fmt(targetSeconds)} süresine ulaştın!\\n\\nÇalışmaya devam etmek ister misin?\\n\\nTamam: Kronometre devam etsin.\\nİptal: Bugün için altın hedefinde dur ve seansı kaydet.`);
-  if(!keepGoing){
-   const alreadyLogged=db.sessions.filter(z=>z.id===x.id&&z.day===today).reduce((a,z)=>a+(z.seconds||0),0);
-   const remaining=Math.max(0,Math.floor(targetSeconds-alreadyLogged));
-   x.elapsed=remaining;x.started=Date.now();finish(x.id);
-  }else{save();toast('Devam edebilirsin! Altın hedef tamamlandı 🏅');}
- });
-}
+function checkGoldThresholds(){enforceGoldTimerLimits();}
+
 function tick(){
   let oldDay=window.__scLastDay||dayKey();
   splitRunningAtMidnight();
+  enforceGoldTimerLimits();
   renderHome();
   if($('calendar').classList.contains('active'))renderCalendar();
   
@@ -1230,8 +1260,8 @@ function syncMonthAfterReturn(){
   splitRunningAtMidnight();
   renderAll();
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncMonthAfterReturn();checkNegativePrompts();}});
-window.addEventListener('pageshow',()=>{syncMonthAfterReturn();checkNegativePrompts();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncMonthAfterReturn();enforceGoldTimerLimits();checkNegativePrompts();}});
+window.addEventListener('pageshow',()=>{syncMonthAfterReturn();enforceGoldTimerLimits();checkNegativePrompts();});
 window.addEventListener('error',e=>{console.error('Uygulama hatası:',e.error||e.message);});
 function cloudMessage(message){const el=$('cloudStatus');if(el)el.textContent=message;}
 function cloudRender(){const form=$('cloudAuthForm'),account=$('cloudAccount');if(!form||!account)return;form.style.display=cloudUser?'none':'block';account.style.display=cloudUser?'block':'none';$('cloudUserEmail').textContent=cloudUser?`Giriş yapıldı: ${cloudUser.email||'hesap'}`:'';}
