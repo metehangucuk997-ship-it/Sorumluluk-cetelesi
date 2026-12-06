@@ -169,11 +169,13 @@
 .negTodayRow{padding-top:7px}
 @media(max-width:390px){.negHabitManageRow{gap:7px}.negHabitManageRow>strong{flex-basis:100%}.negHabitManageActions{width:100%;justify-content:flex-start}.negHabitManageActions .smallbtn{font-size:10px;padding:7px 8px}}
 .goldDay{background:#fff3c4!important;color:#805400!important;border:1.5px solid #e5b93f!important;box-shadow:inset 0 0 0 1px #f5d77e}.goldDay .daymark{color:#b77900!important}.goldLegend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.goldRow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.goldRow:last-child{border:0}.goldMark{font-size:20px;color:#c58a00;font-weight:900}
+.syncToolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin:0 0 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.syncToolbar small{color:var(--muted);font-size:12px}.syncToolbar .row{display:flex;gap:8px;flex-wrap:wrap}.syncToolbar button{padding:9px 12px;border-radius:10px;font-weight:700}.syncToolbar button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:520px){.syncToolbar{align-items:flex-start}.syncToolbar .row{width:100%}.syncToolbar .row button{flex:1}}
 </style>
 </head>
 <body>
 <div class="app" id="app">
-<header class="top"><div><div class="brand">Sorumluluk Çetelesi</div><div class="sub">v5.2</div><div class="sub" id="dateLabel"></div></div><button class="iconbtn" onclick="toggleTheme()" aria-label="Tema">☼ / ☾</button></header>
+<header class="top"><div><div class="brand">Sorumluluk Çetelesi</div><div class="sub">v5.4</div><div class="sub" id="dateLabel"></div></div><button class="iconbtn" onclick="toggleTheme()" aria-label="Tema">☼ / ☾</button></header>
+<div class="syncToolbar"><small id="homeSyncStatus">Bulut bağlantısı hazırlanıyor…</small><div class="row"><button class="primary" id="homeSyncBtn" onclick="cloudSyncNow()" disabled>↻ Senkronize Et</button><button class="secondary" id="homeSyncExitBtn" onclick="cloudSyncAndExit()" disabled>☁ Senkronize Et ve Çık</button></div></div>
 <section id="home" class="page active">
 <div class="hero"><small>BUGÜN TOPLAM SÜRE (DAKİKA TÜRÜ)</small><div class="big" id="todayTotal">00:00:00</div><small>Tüm sorumlulukların toplamı</small></div>
 <div class="sectionhead"><h2>Sorumluluklarım</h2><button class="add" onclick="showAdd()">＋ Ekle</button></div>
@@ -201,7 +203,8 @@
 const SUPABASE_URL="https://okvidgvwbaqgmhjhpmyf.supabase.co";
 const SUPABASE_KEY="sb_publishable_e-zgdLvBeT-oF0RM0uI9Iw_aNvq6dJT";
 const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let cloudUser=null,cloudBusy=false,cloudTimer=null,cloudReady=false;
+let cloudUser=null,cloudBusy=false,cloudTimer=null,cloudReady=false,cloudAccessToken=null,lastCloudUpdatedAt=null,localModifiedAt=null;
+const LOCAL_MODIFIED_KEY="sc-v1-local-modified-at", LAST_OPEN_SYNC_KEY="sc-v1-last-open-sync-day";
 const KEY='sc-v1-data', COLORS=['#4776e6','#e05d73','#159b78','#a06ad8','#d18a31','#239bb4','#bd6b9a'];
 function loadLegacyDB(){
   const empty={items:[],sessions:[],theme:'light'};
@@ -214,7 +217,7 @@ function openAppDB(){return new Promise((resolve,reject)=>{if(!('indexedDB' in w
 function readIDB(){return new Promise((resolve,reject)=>{const tx=idb.transaction(DB_STORE,'readonly'),req=tx.objectStore(DB_STORE).get('main');req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);});}
 function writeIDB(value){return new Promise((resolve,reject)=>{if(!idb){reject(new Error('Veritabanı hazır değil'));return;}const tx=idb.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put(value,'main');tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error||new Error('Kayıt yazılamadı'));tx.onabort=()=>reject(tx.error||new Error('Kayıt iptal edildi'));});}
 function loadDB(){return loadLegacyDB();}
-function save(){const payload=JSON.parse(JSON.stringify(db));writeIDB(payload).then(()=>{window.__idbSaveError=false;if(cloudUser&&cloudReady)scheduleCloudSync();}).catch(err=>{console.error('IndexedDB kayıt hatası:',err);window.__idbSaveError=true;toast('Veri tabanına kaydedilemedi. Hemen yedek oluştur.');});return true;}
+function save(){const payload=JSON.parse(JSON.stringify(db));localModifiedAt=new Date().toISOString();try{localStorage.setItem(LOCAL_MODIFIED_KEY,localModifiedAt);}catch(_){}writeIDB(payload).then(()=>{window.__idbSaveError=false;}).catch(err=>{console.error('IndexedDB kayıt hatası:',err);window.__idbSaveError=true;toast('Veri tabanına kaydedilemedi. Hemen yedek oluştur.');});return true;}
 const $=id=>document.getElementById(id), pad=n=>String(n).padStart(2,'0');
 let db=loadDB(), current=null, month=new Date(), sessionMonth=new Date(), selectedDay=null, selectedSessionDay=null, ticker=null, reportRange='day';
 function fmt(sec){sec=Math.max(0,Math.floor(sec));return `${pad(Math.floor(sec/3600))}:${pad(Math.floor(sec%3600/60))}:${pad(sec%60)}`}
@@ -1263,17 +1266,50 @@ function syncMonthAfterReturn(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncMonthAfterReturn();enforceGoldTimerLimits();checkNegativePrompts();}});
 window.addEventListener('pageshow',()=>{syncMonthAfterReturn();enforceGoldTimerLimits();checkNegativePrompts();});
 window.addEventListener('error',e=>{console.error('Uygulama hatası:',e.error||e.message);});
-function cloudMessage(message){const el=$('cloudStatus');if(el)el.textContent=message;}
-function cloudRender(){const form=$('cloudAuthForm'),account=$('cloudAccount');if(!form||!account)return;form.style.display=cloudUser?'none':'block';account.style.display=cloudUser?'block':'none';$('cloudUserEmail').textContent=cloudUser?`Giriş yapıldı: ${cloudUser.email||'hesap'}`:'';}
+function cloudMessage(message){const el=$('cloudStatus');if(el)el.textContent=message;const home=$('homeSyncStatus');if(home)home.textContent=message;updateHomeSyncButtons();}
+function updateHomeSyncButtons(){const ready=!!(cloudReady&&cloudUser&&!cloudBusy);['homeSyncBtn','homeSyncExitBtn'].forEach(id=>{const b=$(id);if(b)b.disabled=!ready;});const b=$('homeSyncBtn');if(b)b.textContent=cloudBusy?'Senkronize ediliyor…':'↻ Senkronize Et';}
+function cloudRender(){const form=$('cloudAuthForm'),account=$('cloudAccount');if(!form||!account)return;form.style.display=cloudUser?'none':'block';account.style.display=cloudUser?'block':'none';$('cloudUserEmail').textContent=cloudUser?`Giriş yapıldı: ${cloudUser.email||'hesap'}`:'';updateHomeSyncButtons();}
 function hasLocalData(data){return !!(data&&(data.items?.length||data.sessions?.length));}
 async function cloudFetch(){const {data,error}=await supabaseClient.from('app_sync').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;return data||null;}
-async function cloudUpload(){if(!cloudUser||cloudBusy)return;cloudBusy=true;try{const payload=JSON.parse(JSON.stringify(db));const {error}=await supabaseClient.from('app_sync').upsert({id:'main',user_id:cloudUser.id,data:payload,updated_at:new Date().toISOString()},{onConflict:'id'});if(error)throw error;cloudMessage('☁️ Son eşitleme: '+new Date().toLocaleString('tr-TR'));}catch(err){console.error('Bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));}finally{cloudBusy=false;}}
-function scheduleCloudSync(){clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudUpload,1400);}
-async function cloudInitialSync(){cloudReady=false;cloudMessage('Bulut kayıtları kontrol ediliyor…');try{const remote=await cloudFetch(),localHas=hasLocalData(db),remoteHas=hasLocalData(remote?.data);if(remoteHas&&localHas){let choice='';try{choice=localStorage.getItem('sorumluluk_sync_choice')||'';}catch(e){}let useCloud;if(choice==='cloud')useCloud=true;else if(choice==='local')useCloud=false;else{useCloud=confirm('Bu cihazda da bulutta da kayıt var.\n\nTamam: Buluttaki kayıtları bu cihaza indir.\nİptal: Bu cihazdaki kayıtları buluta yükle.\n\nBu tercih bu cihazda sonraki açılışlar için hatırlanacak.');try{localStorage.setItem('sorumluluk_sync_choice',useCloud?'cloud':'local');}catch(e){}}if(useCloud){db=remote.data;await writeIDB(JSON.parse(JSON.stringify(db)));renderAll();cloudMessage('Bulut kayıtları bu cihaza alındı.');}else await cloudUpload();}else if(remoteHas&&!localHas){db=remote.data;await writeIDB(JSON.parse(JSON.stringify(db)));renderAll();cloudMessage('Bulut kayıtları bu cihaza alındı.');}else if(localHas&&!remoteHas)await cloudUpload();else cloudMessage('Senkronizasyon hazır. Henüz kayıt bulunmuyor.');cloudReady=true;}catch(err){console.error('İlk bulut eşitlemesi:',err);cloudMessage('Bulut erişimi başarısız: '+(err.message||'Ayarları kontrol et'));}}
-async function cloudSignUp(){const email=$('cloudEmail').value.trim(),password=$('cloudPassword').value;if(!email||password.length<6){alert('E-posta adresini ve en az 6 karakterli bir şifre gir.');return;}cloudMessage('Hesap oluşturuluyor…');const {data,error}=await supabaseClient.auth.signUp({email,password});if(error){cloudMessage('Hesap oluşturulamadı: '+error.message);return;}if(data.session){cloudUser=data.user;cloudRender();await cloudInitialSync();}else cloudMessage('Hesap oluşturuldu. E-postana gelen doğrulama bağlantısına tıkla, ardından giriş yap.');}
-async function cloudSignIn(){const email=$('cloudEmail').value.trim(),password=$('cloudPassword').value;if(!email||!password){alert('E-posta ve şifreni gir.');return;}cloudMessage('Giriş yapılıyor…');const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});if(error){cloudMessage('Giriş başarısız: '+error.message);return;}cloudUser=data.user;cloudRender();await cloudInitialSync();}
-async function cloudSignOut(){const {error}=await supabaseClient.auth.signOut();if(error){cloudMessage('Çıkış yapılamadı: '+error.message);return;}cloudUser=null;cloudReady=false;clearTimeout(cloudTimer);cloudRender();cloudMessage('Hesaptan çıkış yapıldı. Bu cihazdaki kayıtların silinmedi.');}
-async function cloudSyncNow(){if(!cloudUser){cloudMessage('Önce giriş yapmalısın.');return;}await cloudUpload();toast('Bulut eşitleme tamamlandı.');}
+async function applyCloudRecord(remote){db=remote.data;await writeIDB(JSON.parse(JSON.stringify(db)));lastCloudUpdatedAt=remote.updated_at||null;renderAll();}
+async function cloudUpload(){
+ if(!cloudUser||cloudBusy||!cloudReady)return false;
+ cloudBusy=true;updateHomeSyncButtons();
+ try{
+  const remote=await cloudFetch();
+  const localStamp=localModifiedAt||(()=>{try{return localStorage.getItem(LOCAL_MODIFIED_KEY)}catch(_){return null}})();
+  const remoteStamp=remote?.updated_at||null;
+  if(remote?.data&&remoteStamp&&(!localStamp||new Date(remoteStamp)>new Date(localStamp))){
+   await applyCloudRecord(remote);localModifiedAt=remoteStamp;try{localStorage.setItem(LOCAL_MODIFIED_KEY,remoteStamp)}catch(_){}
+   cloudMessage('☁ Daha yeni bulut verileri bu cihaza alındı · '+new Date(remoteStamp).toLocaleString('tr-TR'));return true;
+  }
+  if(!remote?.data&&!hasLocalData(db)){cloudMessage('Senkronize edilecek kayıt bulunamadı.');return true;}
+  const payload=JSON.parse(JSON.stringify(db));const stamp=new Date().toISOString();
+  const {data,error}=await supabaseClient.from('app_sync').upsert({id:'main',user_id:cloudUser.id,data:payload,updated_at:stamp},{onConflict:'id'}).select('updated_at').single();
+  if(error)throw error;lastCloudUpdatedAt=data?.updated_at||stamp;localModifiedAt=lastCloudUpdatedAt;try{localStorage.setItem(LOCAL_MODIFIED_KEY,localModifiedAt)}catch(_){}
+  cloudMessage('☁ Senkronize oldu · '+new Date().toLocaleString('tr-TR'));return true;
+ }catch(err){console.error('Bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));return false;}
+ finally{cloudBusy=false;updateHomeSyncButtons();}
+}
+function scheduleCloudSync(){/* Bilerek otomatik hareket senkronizasyonu kapalı. */}
+async function cloudInitialSync(){cloudReady=false;cloudMessage('Bulut kayıtları kontrol ediliyor…');try{
+ const remote=await cloudFetch();let localStamp=null;try{localStamp=localStorage.getItem(LOCAL_MODIFIED_KEY)}catch(_){}
+ let uploadLocalAfterInit=false;localModifiedAt=localStamp;
+ if(remote?.data){
+  const remoteStamp=remote.updated_at||null;
+  // Yerel zaman damgası yoksa bulut kaydı güvenli varsayılan kabul edilir.
+  if(!localStamp||!remoteStamp||new Date(remoteStamp)>=new Date(localStamp)){await applyCloudRecord(remote);localModifiedAt=remoteStamp;try{if(remoteStamp)localStorage.setItem(LOCAL_MODIFIED_KEY,remoteStamp)}catch(_){}cloudMessage('☁ En güncel bulut verileri yüklendi · '+(remoteStamp?new Date(remoteStamp).toLocaleString('tr-TR'):''));}
+  else {lastCloudUpdatedAt=remoteStamp;uploadLocalAfterInit=true;cloudMessage('Bu cihazdaki kayıtlar daha yeni · açılış eşitlemesi yapılıyor…');}
+ }else if(hasLocalData(db)){uploadLocalAfterInit=true;cloudMessage('Yerel kayıtlar bulundu · açılış eşitlemesi hazırlanıyor…');}
+ else cloudMessage('Senkronizasyon hazır. Henüz kayıt bulunmuyor.');
+ cloudReady=true;try{localStorage.setItem(LAST_OPEN_SYNC_KEY,dayKey())}catch(_){}updateHomeSyncButtons();if(uploadLocalAfterInit)await cloudUpload();
+ }catch(err){console.error('İlk bulut eşitlemesi:',err);cloudMessage('Bulut erişimi başarısız: '+(err.message||'Ayarları kontrol et'));}}
+async function cloudSyncAndExit(){if(!cloudUser){alert('Önce bulut hesabına giriş yapmalısın.');return;}const ok=await cloudSyncNow();if(ok){alert('Senkronizasyon tamamlandı. Artık güvenle çıkabilirsin.');}else alert('Senkronizasyon tamamlanamadı. Verilerin korunması için uygulamayı kapatma; tekrar dene.');}
+
+async function cloudSignUp(){const email=$('cloudEmail').value.trim(),password=$('cloudPassword').value;if(!email||password.length<6){alert('E-posta adresini ve en az 6 karakterli bir şifre gir.');return;}cloudMessage('Hesap oluşturuluyor…');const {data,error}=await supabaseClient.auth.signUp({email,password});if(error){cloudMessage('Hesap oluşturulamadı: '+error.message);return;}if(data.session){cloudUser=data.user;cloudAccessToken=data.session.access_token;cloudRender();await cloudInitialSync();}else cloudMessage('Hesap oluşturuldu. E-postana gelen doğrulama bağlantısına tıkla, ardından giriş yap.');}
+async function cloudSignIn(){const email=$('cloudEmail').value.trim(),password=$('cloudPassword').value;if(!email||!password){alert('E-posta ve şifreni gir.');return;}cloudMessage('Giriş yapılıyor…');const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});if(error){cloudMessage('Giriş başarısız: '+error.message);return;}cloudUser=data.user;cloudAccessToken=data.session?.access_token||null;cloudRender();await cloudInitialSync();}
+async function cloudSignOut(){const {error}=await supabaseClient.auth.signOut();if(error){cloudMessage('Çıkış yapılamadı: '+error.message);return;}cloudUser=null;cloudReady=false;cloudAccessToken=null;clearTimeout(cloudTimer);cloudRender();cloudMessage('Hesaptan çıkış yapıldı. Bu cihazdaki kayıtların silinmedi.');}
+async function cloudSyncNow(){if(!cloudUser){cloudMessage('Önce giriş yapmalısın.');return false;}return await cloudUpload();}
 
 async function cloudResetPassword(){
   const email=$('cloudEmail').value.trim();
@@ -1293,9 +1329,18 @@ async function cloudUpdatePassword(){
   cloudMessage('Şifren güncellendi. Şimdi eşitleme başlatılıyor…');
   await cloudInitialSync();
 }
-async function initCloud(){cloudRender();const {data,error}=await supabaseClient.auth.getSession();if(error){cloudMessage('Oturum kontrol edilemedi: '+error.message);return;}if(data.session){cloudUser=data.session.user;cloudRender();await cloudInitialSync();}else cloudMessage('Senkronizasyon için giriş yap.');supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){$('cloudRecoveryBox').style.display='block';cloudMessage('Yeni şifreni belirle.');}if(event==='SIGNED_OUT'){cloudUser=null;cloudReady=false;cloudRender();cloudMessage('Hesaptan çıkış yapıldı.');}});}
+async function initCloud(){cloudRender();const {data,error}=await supabaseClient.auth.getSession();if(error){cloudMessage('Oturum kontrol edilemedi: '+error.message);return;}if(data.session){cloudUser=data.session.user;cloudAccessToken=data.session.access_token;cloudRender();await cloudInitialSync();}else cloudMessage('Senkronizasyon için giriş yap.');supabaseClient.auth.onAuthStateChange((event,session)=>{if(session?.access_token)cloudAccessToken=session.access_token;if(event==='SIGNED_IN'&&session){cloudUser=session.user;cloudRender();cloudInitialSync();}if(event==='PASSWORD_RECOVERY'){$('cloudRecoveryBox').style.display='block';cloudMessage('Yeni şifreni belirle.');}if(event==='SIGNED_OUT'){cloudUser=null;cloudReady=false;cloudAccessToken=null;cloudRender();cloudMessage('Hesaptan çıkış yapıldı.');}});}
 
-async function initializeApp(){try{idb=await openAppDB();const stored=await readIDB();if(stored&&Array.isArray(stored.items)&&Array.isArray(stored.sessions)){db=stored;}else{db=loadLegacyDB();await writeIDB(JSON.parse(JSON.stringify(db)));}}catch(err){console.error('IndexedDB başlatılamadı:',err);db=loadLegacyDB();toast('IndexedDB kullanılamıyor. Eski kayıtlar geçici olarak kullanılacak.');}db.items.forEach(x=>{if(!x.unit){x.unit='minute';if(x.longGoal==null)x.longGoal=(x.hours||100)*60;}if(!x.createdAt){const first=db.sessions.filter(s=>s.id===x.id).map(s=>s.day).sort()[0];x.createdAt=first||dayKey();}if(x.minSessionMinutes==null)x.minSessionMinutes=0;if(x.goldDailyGoal==null)x.goldDailyGoal=0;if(!x.goldMonthlyGoals||typeof x.goldMonthlyGoals!=='object')x.goldMonthlyGoals={};if(!x.monthlyGoals||typeof x.monthlyGoals!=='object')x.monthlyGoals={};});cleanupLegacyResponsibilityData();ensureMonthlyGoals();document.documentElement.dataset.theme=db.theme||'light';splitRunningAtMidnight();$('dateLabel').textContent=new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(new Date());ensureNegativeData();finalizeNegativeTimerDays();if(db.negativeHabits.length===0)db.negativeHabits.push({id:'nh_nofap',name:'NoFap Sayacı',createdAt:dayKey()});save();renderAll();checkNegativePrompts();ticker=setInterval(tick,1000);}
+async function initializeApp(){try{idb=await openAppDB();const stored=await readIDB();if(stored&&Array.isArray(stored.items)&&Array.isArray(stored.sessions)){db=stored;}else{db=loadLegacyDB();await writeIDB(JSON.parse(JSON.stringify(db)));}}catch(err){console.error('IndexedDB başlatılamadı:',err);db=loadLegacyDB();toast('IndexedDB kullanılamıyor. Eski kayıtlar geçici olarak kullanılacak.');}db.items.forEach(x=>{if(!x.unit){x.unit='minute';if(x.longGoal==null)x.longGoal=(x.hours||100)*60;}if(!x.createdAt){const first=db.sessions.filter(s=>s.id===x.id).map(s=>s.day).sort()[0];x.createdAt=first||dayKey();}if(x.minSessionMinutes==null)x.minSessionMinutes=0;if(x.goldDailyGoal==null)x.goldDailyGoal=0;if(!x.goldMonthlyGoals||typeof x.goldMonthlyGoals!=='object')x.goldMonthlyGoals={};if(!x.monthlyGoals||typeof x.monthlyGoals!=='object')x.monthlyGoals={};});cleanupLegacyResponsibilityData();ensureMonthlyGoals();document.documentElement.dataset.theme=db.theme||'light';splitRunningAtMidnight();$('dateLabel').textContent=new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(new Date());ensureNegativeData();finalizeNegativeTimerDays();if(db.negativeHabits.length===0)db.negativeHabits.push({id:'nh_nofap',name:'NoFap Sayacı',createdAt:dayKey()});writeIDB(JSON.parse(JSON.stringify(db))).catch(err=>console.error('Başlangıç verisi kaydedilemedi:',err));renderAll();checkNegativePrompts();ticker=setInterval(tick,1000);}
+async function bestEffortCloseSync(){
+ if(!cloudUser||!cloudReady||!cloudAccessToken)return;
+ try{const remote=await cloudFetch();const localStamp=localModifiedAt||localStorage.getItem(LOCAL_MODIFIED_KEY);if(remote?.updated_at&&localStamp&&new Date(remote.updated_at)>new Date(localStamp))return;
+ const body=JSON.stringify({id:'main',user_id:cloudUser.id,data:db,updated_at:new Date().toISOString()});if(new Blob([body]).size>60000)return;
+ fetch(SUPABASE_URL+'/rest/v1/app_sync?on_conflict=id',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+cloudAccessToken,'Prefer':'resolution=merge-duplicates,return=minimal'},body}).catch(()=>{});
+ }catch(e){console.warn('Kapanış eşitlemesi başlatılamadı:',e);}
+}
+window.addEventListener('beforeunload',event=>{const dirty=!!(localModifiedAt&&(!lastCloudUpdatedAt||new Date(localModifiedAt)>new Date(lastCloudUpdatedAt)));if(dirty){event.preventDefault();event.returnValue='Eşitlenmemiş değişikliklerin var. Önce Senkronize Et ve Çık düğmesini kullan.';return event.returnValue;}});
+window.addEventListener('pagehide',bestEffortCloseSync);
 initializeApp().then(initCloud);
 </script>
 
