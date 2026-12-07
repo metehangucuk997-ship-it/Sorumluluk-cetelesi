@@ -644,12 +644,12 @@ function renderDetail(){
   $('detailContent').innerHTML=`<div class="panel"><div class="muted">SORUMLULUK · ${unitLabel(u).toLocaleUpperCase('tr-TR')}</div><h2>${esc(x.name)}</h2>${progressControls}<hr style="border:0;border-top:1px solid var(--line);margin:17px 0"><div class="numbers"><strong>Bugün: ${Number(todayValue.toFixed(1))} / ${x.daily} ${unitLabel(u)}</strong><span>${todayValue>=x.daily?'✓ Hedef tamamlandı':`${Number(Math.max(0,x.daily-todayValue).toFixed(1))} ${unitLabel(u)} kaldı`}</span></div><div class="bar"><i style="width:${Math.min(100,todayValue/x.daily*100)}%;background:${x.color}"></i></div><div class="long"><span>Toplam ilerleme</span><strong>${longTotal}</strong></div><div class="long"><span>Kalıcı silme hedefi</span><strong>${deleteThresholdLabel(x,deleteThresholdFor(x))}</strong></div><div class="long"><span>Silme hakkı</span><strong>${deleteProgressFor(x).allowed?'✓ Kazanıldı':`${deleteThresholdLabel(x,deleteProgressFor(x).remaining)} kaldı`}</strong></div><div class="long"><span>🏅 Günlük altın tik hedefi</span><strong>${goldGoalFor(x)>0?`${goldGoalFor(x)} ${unitLabel(u)}`:'Kapalı'}</strong></div><p class="muted">Uzun vadeli hedef: %${Math.min(100,total/goal*100).toFixed(1)}</p><div class="row"><button class="secondary" onclick="manageMonthlyGoals('${x.id}')">Aylık hedefleri göster / gizle</button><button class="secondary" onclick="editItem('${x.id}')">Düzenle</button><button class="secondary" onclick="archive('${x.id}')">Arşive taşı</button><button class="danger" onclick="deleteItem('${x.id}')">Kalıcı olarak sil</button></div></div><div id="monthlyGoalsEditor" hidden></div>${renderMicroGoals(x)}<div class="panel"><details class="collapsibleSection"><summary><strong>Son kayıtlar</strong><span class="muted">Göster / gizle</span></summary><div id="sessionRows">${db.sessions.filter(s=>s.id===x.id).slice().reverse().slice(0,20).map(s=>{let idx=db.sessions.indexOf(s),v=sessionValue(s,x);return `<div class="long"><span>${s.day}${s.goalId?` · ${esc((x.microGoals||[]).find(g=>g.id===s.goalId)?.name||'Mikro hedef')}`:''}</span><strong>${u==='minute'?fmt(s.seconds||0):`${v} ${unitLabel(u)}`}</strong><button class="smallbtn" onclick="editSession('${idx}')">Düzenle</button><button class="smallbtn" onclick="deleteSession('${idx}')">Sil</button></div>`}).join('')||'<p class="muted">Henüz kayıt yok.</p>'}</div></details></div>`
 }
 function editSession(i){
-  let s=db.sessions[Number(i)];if(!s)return;let x=db.items.find(a=>a.id===s.id);if(!x)return;if(s.day===dayKey()&&!guardGoldEntry(x))return;let u=unitOf(x);
+  let s=db.sessions[Number(i)];if(!s)return;let x=db.items.find(a=>a.id===s.id);if(!x)return;let u=unitOf(x);
   let initial=u==='minute'?((s.seconds||0)/60).toFixed(2):(s.amount||0),label=unitLabel(u);
   let m=prompt('Yeni değer ('+label+'):',initial);if(m===null)return;let value=Number(m.replace(',','.'));
-  if(Number.isFinite(value)&&value>0){if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0){const other=db.sessions.filter((z,j)=>z.id===x.id&&z.day===dayKey()&&j!==Number(i)).reduce((n,z)=>n+(u==='minute'?(Number(z.seconds)||0)/60:(Number(z.amount)||0)),0);if(other+value>goldGoalFor(x,monthKey())+1e-9){alert('Altın tik günlük üst sınırını aşan kayıt kabul edilmedi.');return;}}if(u==='minute'){s.seconds=Math.round(value*60);if(Number(s.minSessionSeconds)>0)s.sessionPassed=s.seconds>=Number(s.minSessionSeconds);}else s.amount=value;if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0&&dailyValue(x.id,dayKey())+1e-9>=goldGoalFor(x,monthKey()))x.goldLockUntil=goldLockUntilForToday();save();renderAll()}else alert('Lütfen sıfırdan büyük geçerli bir değer gir.')
+  if(Number.isFinite(value)&&value>0){if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0){const other=db.sessions.filter((z,j)=>z.id===x.id&&z.day===dayKey()&&j!==Number(i)).reduce((n,z)=>n+(u==='minute'?(Number(z.seconds)||0)/60:(Number(z.amount)||0)),0);if(other+value>goldGoalFor(x,monthKey())+1e-9){alert('Altın tik günlük üst sınırını aşan kayıt kabul edilmedi.');return;}}if(u==='minute'){s.seconds=Math.round(value*60);if(Number(s.minSessionSeconds)>0)s.sessionPassed=s.seconds>=Number(s.minSessionSeconds);}else s.amount=value;if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0){x.goldLockUntil=dailyValue(x.id,dayKey())+1e-9>=goldGoalFor(x,monthKey())?goldLockUntilForToday():0;}save();renderAll()}else alert('Lütfen sıfırdan büyük geçerli bir değer gir.')
 }
-function deleteSession(i){const s=db.sessions[Number(i)],x=s&&db.items.find(a=>a.id===s.id);if(s&&x&&s.day===dayKey()&&goldIsLocked(x)){goldLockMessage();return;}if(confirm('Bu kayıt silinsin mi?')){db.sessions.splice(Number(i),1);save();renderAll()}}
+function deleteSession(i){const s=db.sessions[Number(i)],x=s&&db.items.find(a=>a.id===s.id);if(!s)return;if(confirm('Bu seans kaydı kalıcı olarak silinsin mi? Yanlışlıkla açık kalan kronometrenin süresini buradan silebilirsin.')){db.sessions.splice(Number(i),1);if(x&&s.day===dayKey()&&goldGoalFor(x,monthKey())>0&&dailyValue(x.id,dayKey())+1e-9<goldGoalFor(x,monthKey()))x.goldLockUntil=0;save();renderAll()}}
 function fillSelects(){
   let cal=$('calWho'),cv=cal.value;
   cal.innerHTML='<option value="all">Tüm sorumluluklar</option>'+db.items.filter(x=>!x.archived).map(x=>`<option value="${x.id}">${esc(x.name)} · ${unitLabel(unitOf(x))}</option>`).join('');
@@ -1049,9 +1049,12 @@ function goldTodayValue(x){return dailyValue(x.id,dayKey());}
 function goldRemainingToday(x){const goal=goldGoalFor(x,monthKey());return goal>0?Math.max(0,goal-goldTodayValue(x)):Infinity;}
 function goldIsLocked(x){
  if(!x)return false;
- if(Number(x.goldLockUntil)>Date.now())return true;
- if(goldGoalFor(x,monthKey())<=0)return false;
- return goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey());
+ const goal=goldGoalFor(x,monthKey());
+ if(goal<=0)return false;
+ // Kilit yalnızca bugünkü gerçek toplam hedefe ulaştığında geçerli.
+ // Önceki kayıttan kalan goldLockUntil, kayıt düzenlendiğinde/silindiğinde
+ // hedefin altına düşülse bile kullanıcıyı gün sonuna kadar kilitlememeli.
+ return goldTodayValue(x)+1e-9>=goal;
 }
 function lockGoldToday(x){if(!x||goldGoalFor(x,monthKey())<=0)return;x.goldLockUntil=goldLockUntilForToday();save();}
 function guardGoldEntry(x){if(goldIsLocked(x)){goldLockMessage();return false;}return true;}
