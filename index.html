@@ -169,6 +169,46 @@
 .negTodayRow{padding-top:7px}
 @media(max-width:390px){.negHabitManageRow{gap:7px}.negHabitManageRow>strong{flex-basis:100%}.negHabitManageActions{width:100%;justify-content:flex-start}.negHabitManageActions .smallbtn{font-size:10px;padding:7px 8px}}
 .goldDay{background:#fff3c4!important;color:#805400!important;border:1.5px solid #e5b93f!important;box-shadow:inset 0 0 0 1px #f5d77e}.goldDay .daymark{color:#b77900!important}.goldLegend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.goldRow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.goldRow:last-child{border:0}.goldMark{font-size:20px;color:#c58a00;font-weight:900}
+
+/* Responsive layout: keep the original reading scale without page zoom or sideways scrolling */
+html{width:100%;max-width:100%;overflow-x:clip;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{width:100%;max-width:100%;overflow-x:clip}
+.app{width:100%;max-width:760px;min-width:0;margin-inline:auto}
+.page,.panel,.item,.sectionhead,.row,.monthlyGoalEditor,.monthlyGoalRows{min-width:0;max-width:100%}
+.daygrid{grid-template-columns:repeat(8,minmax(0,1fr));width:100%;min-width:0}
+.daygrid>*{min-width:0}
+.daygrid .daycell{width:100%;min-width:0}
+input,select,textarea,button{max-width:100%;min-width:0}
+.statusTable{table-layout:fixed;overflow-wrap:anywhere}
+.statusTable td:first-child,.statusTable th:first-child{overflow-wrap:anywhere}
+.monthlyGoalRow{min-width:0;flex-wrap:wrap}
+.monthlyGoalRow>span:first-child{min-width:0;overflow-wrap:anywhere}
+.monthlyGoalInput{flex:0 0 auto}
+@media(max-width:600px){
+  .app{padding-left:12px;padding-right:12px}
+  .sectionhead{gap:8px;flex-wrap:wrap}
+  .sectionhead h2,.sectionhead h3{min-width:0;flex:1 1 140px}
+  .sectionhead>.field{max-width:55%!important}
+  .panel{padding:12px}
+  .row{gap:7px}
+  .daygrid{gap:4px}
+  .daygrid .daycell{min-height:76px;padding:7px 3px!important}
+  .daygrid .dayhead{font-size:13px}
+  .daygrid .daymark{font-size:23px}
+  .monthlyGoalRow{gap:6px}
+  .monthlyGoalInput .field{width:76px}
+  .statusTable{font-size:12px}
+  .statusTable th,.statusTable td{padding:9px 5px}
+}
+@media(max-width:360px){
+  .app{padding-left:9px;padding-right:9px}
+  .panel{padding:10px}
+  .daygrid{gap:3px}
+  .daygrid .daycell{min-height:70px;padding:6px 2px!important}
+  .daygrid .dayhead{font-size:12px}
+  .daygrid .daymark{font-size:21px}
+  .secondary{padding:9px 10px}
+}
 </style>
 </head>
 <body>
@@ -180,7 +220,7 @@
 <div id="responsibilityList"></div>
 </section>
 <section id="detail" class="page"><button class="back" onclick="go('home')">‹ Ana sayfa</button><div id="detailContent"></div></section>
-<section id="calendar" class="page"><div class="sectionhead"><h2>Takvim</h2><select class="field" style="width:auto;margin:0" id="calWho" onchange="renderCalendar()"><option value="all">Tüm sorumluluklar</option></select></div><div class="panel"><div class="row" style="justify-content:space-between"><button class="secondary" onclick="shiftMonth(-1)">‹</button><strong id="monthTitle"></strong><button class="secondary" onclick="shiftMonth(1)">›</button></div><div class="daygrid" id="calendarGrid" style="margin-top:12px"></div><p class="muted">Tüm sorumluluklar görünümünde bir güne dokunarak aşağıdaki durum tablosunda her sorumluluğu görebilirsin: ✓ hedef tamamlandı · ✕ gün sonunda hedef tamamlanmadı · boş durum henüz bekliyor. Sorumluluk seçerek kendi takvimini ayrıca görüntüleyebilirsin.</p><div id="dayInfo"></div><div style="margin-top:14px"><button class="secondary" type="button" onclick="toggleGoldCalendar()">🏅 Altın Tik Takvimi</button></div><div id="goldCalendarEmbed" style="display:none;margin-top:12px"><div class="sectionhead"><h3>🏅 Altın Tik</h3><select class="field" style="width:auto;margin:0;max-width:190px" id="goldWho" onchange="renderGoldCalendar()"><option value="all">Tüm sorumluluklar</option></select></div><div class="panel"><p class="muted">Madalyon, o gün için belirlediğin altın hedefe ulaştığında kazanılır. Hedefi her ay ayrı ayrı değiştirebilirsin.</p><div class="row" style="justify-content:flex-end"><button class="secondary" type="button" onclick="toggleGoldMonthlyEditor()">Aylık hedefleri düzenle</button></div><div id="goldMonthlyEditor" hidden></div><div class="row" style="justify-content:space-between"><button class="secondary" onclick="shiftGoldMonth(-1)">‹</button><strong id="goldMonthTitle"></strong><button class="secondary" onclick="shiftGoldMonth(1)">›</button></div><div class="daygrid" id="goldCalendarGrid" style="margin-top:12px"></div><div class="muted" style="margin-top:12px">🏅 Hedef tamamlandı</div><div id="goldDayInfo"></div></div></div></div></section>
+<section id="calendar" class="page"><div class="sectionhead"><h2>Takvim</h2><select class="field" style="width:auto;margin:0" id="calWho" onchange="renderCalendar()"><option value="all">Tüm sorumluluklar</option></select></div><div class="panel"><div class="row" style="justify-content:space-between"><button class="secondary" onclick="shiftMonth(-1)">‹</button><strong id="monthTitle"></strong><button class="secondary" onclick="shiftMonth(1)">›</button></div><div class="daygrid" id="calendarGrid" style="margin-top:12px"></div><p class="muted">Tüm sorumluluklar görünümünde bir güne dokunarak aşağıdaki durum tablosunda her sorumluluğu görebilirsin: ✓ hedef tamamlandı · ✕ gün sonunda hedef tamamlanmadı · boş durum henüz bekliyor. Sorumluluk seçerek kendi takvimini ayrıca görüntüleyebilirsin.</p><div id="dayInfo"></div><div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="secondary" type="button" onclick="toggleGoldCalendar()">🏅 Altın Tik Takvimi</button><button class="secondary" type="button" onclick="toggleConsistencyCalendar()">📅 Sabitlik İlkesi</button></div><div id="goldCalendarEmbed" style="display:none;margin-top:12px"><div class="sectionhead"><h3>🏅 Altın Tik</h3><select class="field" style="width:auto;margin:0;max-width:190px" id="goldWho" onchange="renderGoldCalendar()"><option value="all">Tüm sorumluluklar</option></select></div><div class="panel"><p class="muted">Madalyon, o gün için belirlediğin altın hedefe ulaştığında kazanılır. Hedefi her ay ayrı ayrı değiştirebilirsin.</p><div class="row" style="justify-content:flex-end"><button class="secondary" type="button" onclick="toggleGoldMonthlyEditor()">Aylık hedefleri düzenle</button></div><div id="goldMonthlyEditor" hidden></div><div class="row" style="justify-content:space-between"><button class="secondary" onclick="shiftGoldMonth(-1)">‹</button><strong id="goldMonthTitle"></strong><button class="secondary" onclick="shiftGoldMonth(1)">›</button></div><div class="daygrid" id="goldCalendarGrid" style="margin-top:12px"></div><div class="muted" style="margin-top:12px">🏅 Hedef tamamlandı</div><div id="goldDayInfo"></div></div></div><div id="consistencyCalendarEmbed" style="display:none;margin-top:12px"><div class="sectionhead"><h3>📅 Sabitlik İlkesi</h3><select class="field" style="width:auto;margin:0;max-width:190px" id="consistencyWho" onchange="renderConsistencyCalendar()"><option value="all">Tüm sorumluluklar</option></select></div><div class="panel"><p class="muted">Bu takvim, birikimli hedefi değil, yalnızca o gün yaptığın gerçek çalışmayı ölçer. Her ayın minimum günlük hedefi ayrı belirlenir; sonraki ayın hedefi önceki ayın tiklerini değiştirmez.</p><div class="row" style="justify-content:flex-end"><button class="secondary" type="button" onclick="toggleConsistencyMonthlyEditor()">Aylık hedefleri düzenle</button></div><div id="consistencyMonthlyEditor" hidden></div><div class="row" style="justify-content:space-between"><button class="secondary" onclick="shiftConsistencyMonth(-1)">‹</button><strong id="consistencyMonthTitle"></strong><button class="secondary" onclick="shiftConsistencyMonth(1)">›</button></div><div class="daygrid" id="consistencyCalendarGrid" style="margin-top:12px"></div><div class="muted" style="margin-top:12px">✓ Günlük minimum tamamlandı · · Henüz tamamlanmadı</div><div id="consistencyDayInfo"></div></div></div></div></section>
 <section id="negativeHabits" class="page"><div class="sectionhead"><h2>Negatif Alışkanlıklar</h2><button class="add" onclick="addNegativeHabit()">＋ Ekle</button></div><div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><label class="muted" for="negativeWho">Takvim görünümü</label><select class="field" id="negativeWho" style="width:auto;min-width:150px;margin:0" onchange="negSelectedHabit=this.value;renderNegativeHabits()"><option value="all">Tüm alışkanlıklar</option></select></div><p class="muted" style="margin:9px 0 0">Sabah 04.00 sonrası dünü, akşam 20.00 sonrası bugünü kontrol eder. Bozdum işaretini yanlışlıkla verdiğinde geri alabilirsin.</p><div id="negativeHabitList"></div></div></section>
 <section id="totals" class="page"><div class="sectionhead"><h2>Toplam</h2></div><div id="totalList"></div></section>
 
@@ -980,7 +1020,7 @@ function renderArchive(){
 function unarchive(id){db.items.find(x=>x.id===id).archived=false;save();renderAll()}
 
 let negPromptQueue=[],negPromptCurrent=null,negCalendarMonth=new Date(),negSelectedHabit='all';
-let goldMonth=new Date(),goldSelectedDay=null;
+let goldMonth=new Date(),goldSelectedDay=null;let consistencyMonth=new Date(),consistencySelectedDay=null;
 function ensureNegativeData(){if(!Array.isArray(db.negativeHabits))db.negativeHabits=[];if(!db.negativeStatuses||typeof db.negativeStatuses!=='object')db.negativeStatuses={};if(!db.negativePrompted||typeof db.negativePrompted!=='object')db.negativePrompted={};}
 function negativeMonthKey(k){return String(k||dayKey()).slice(0,7)}
 function negativeConfigFor(h,k){const mk=negativeMonthKey(k),saved=h.monthlyLimits&&h.monthlyLimits[mk];if(h.mode==='timer')return {dailyLimitMinutes:Number(saved?.dailyLimitMinutes??h.dailyLimitMinutes)||60};return {intervalCount:Number(saved?.intervalCount??h.intervalCount)||1,intervalUnit:saved?.intervalUnit||h.intervalUnit||'day'};}
@@ -1135,12 +1175,33 @@ function toggleGoldCalendar(){
 }
 
 
+
+function consistencyGoalFor(x,mk=monthKey()){
+ const goals=x.consistencyMonthlyGoals||{};
+ if(Object.prototype.hasOwnProperty.call(goals,mk))return Math.max(0,Number(goals[mk])||0);
+ return Math.max(0,Number(x.consistencyDailyGoal??x.daily)||0);
+}
+function consistencyActualFor(x,k){
+ let value=db.sessions.filter(z=>z.id===x.id&&z.day===k).reduce((n,z)=>n+(unitOf(x)==='minute'?(Number(z.seconds)||0)/60:(Number(z.amount)||0)),0);
+ if(k===dayKey()&&unitOf(x)==='minute'&&(x.running||x.paused)&&(!x.sessionStartedAt||dayKey(new Date(x.sessionStartedAt))===k))value+=elapsed(x)/60;
+ return value;
+}
+function consistencyStatusFor(x,k){if(k<String(x.createdAt||dayKey()).slice(0,10))return 'none';return consistencyActualFor(x,k)+1e-9>=consistencyGoalFor(x,monthKey(k))?'done':'pending';}
+function toggleConsistencyCalendar(){const box=$('consistencyCalendarEmbed');if(!box)return;const opening=box.style.display==='none';box.style.display=opening?'block':'none';if(opening)renderConsistencyCalendar();}
+function consistencyMonthlyRows(x){const base=monthKey(dayKey(new Date(consistencyMonth.getFullYear(),consistencyMonth.getMonth(),1))),rows=[];for(let i=0;i<12;i++){const d=new Date(base+'-01T00:00:00');d.setMonth(d.getMonth()+i);const mk=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;rows.push({key:mk,value:consistencyGoalFor(x,mk)});}return rows;}
+function toggleConsistencyMonthlyEditor(){const host=$('consistencyMonthlyEditor'),id=$('consistencyWho')?.value;if(!host)return;if(id==='all'){toast('Önce tek bir sorumluluk seç.');return;}host.hidden=!host.hidden;if(!host.hidden)renderConsistencyMonthlyEditor();}
+function renderConsistencyMonthlyEditor(){const host=$('consistencyMonthlyEditor'),x=db.items.find(a=>a.id===$('consistencyWho')?.value);if(!host||!x)return;const label=unitLabel(unitOf(x));host.innerHTML=`<div class="monthlyGoalEditor"><div class="monthlyGoalIntro">${esc(x.name)} için her ayın günlük minimum çalışma miktarını ayrı belirle. Bu hedef birikimli değildir; yalnızca o gün yapılan çalışma sayılır.</div><div class="monthlyGoalRows">${consistencyMonthlyRows(x).map(r=>`<label class="monthlyGoalRow"><span>${new Intl.DateTimeFormat('tr-TR',{month:'long',year:'numeric'}).format(new Date(r.key+'-01T00:00:00'))}</span><span class="monthlyGoalInput"><input class="field" type="number" min="0" step="0.1" data-consistency-month="${r.key}" value="${r.value}"><small>${label}/gün</small></span></label>`).join('')}</div><button class="primary" onclick="saveConsistencyMonthlyGoals('${x.id}')">Aylık hedefleri kaydet</button></div>`;}
+function saveConsistencyMonthlyGoals(id){const x=db.items.find(a=>a.id===id);if(!x)return;const inputs=[...document.querySelectorAll('[data-consistency-month]')],updates=[];for(const input of inputs){const v=Number(input.value.replace(',','.'));if(!Number.isFinite(v)||v<0){alert('Hedef 0 veya daha büyük olmalı.');return;}updates.push([input.dataset.consistencyMonth,v]);}x.consistencyMonthlyGoals=x.consistencyMonthlyGoals||{};updates.forEach(([k,v])=>x.consistencyMonthlyGoals[k]=v);save();renderConsistencyCalendar();renderConsistencyMonthlyEditor();toast('Sabitlik hedefleri kaydedildi');}
+function renderConsistencyCalendar(){const select=$('consistencyWho');if(!select)return;const prev=select.value||'all';const eligible=db.items.filter(x=>!x.archived);select.innerHTML='<option value="all">Tüm sorumluluklar</option>'+eligible.map(x=>`<option value="${x.id}">${esc(x.name)} · ${unitLabel(unitOf(x))}</option>`).join('');select.value=eligible.some(x=>x.id===prev)?prev:'all';const y=consistencyMonth.getFullYear(),m=consistencyMonth.getMonth(),first=new Date(y,m,1),days=new Date(y,m+1,0).getDate(),who=select.value;$('consistencyMonthTitle').textContent=new Intl.DateTimeFormat('tr-TR',{month:'long',year:'numeric'}).format(consistencyMonth);let cells=['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(x=>`<div class="head">${x}</div>`).join(''),offset=(first.getDay()+6)%7;for(let i=0;i<offset;i++)cells+='<div></div>';for(let d=1;d<=days;d++){const k=`${y}-${pad(m+1)}-${pad(d)}`,scope=eligible.filter(x=>(who==='all'||x.id===who)&&k>=String(x.createdAt||dayKey()).slice(0,10)),done=scope.filter(x=>consistencyStatusFor(x,k)==='done'),allDone=scope.length>0&&done.length===scope.length,partial=who==='all'&&done.length>0&&!allDone;const cls=allDone?'good':partial?'goldPartial':'nodata',mark=allDone?'✓':partial?'•':'';cells+=`<button type="button" class="daycell ${cls}" data-consistency-day="${k}" style="border:0;color:inherit;font:inherit;text-align:left;width:100%"><div class="dayhead"><span>${d}</span><span class="daymark">${mark}</span></div></button>`;}$('consistencyCalendarGrid').innerHTML=cells;$('consistencyCalendarGrid').querySelectorAll('[data-consistency-day]').forEach(cell=>cell.addEventListener('click',()=>showConsistencyDay(cell.dataset.consistencyDay)));if(consistencySelectedDay&&consistencySelectedDay.slice(0,7)===`${y}-${pad(m+1)}`)showConsistencyDay(consistencySelectedDay);else $('consistencyDayInfo').innerHTML='';const editor=$('consistencyMonthlyEditor');if(editor&&!editor.hidden&&select.value!=='all')renderConsistencyMonthlyEditor();}
+function showConsistencyDay(k){consistencySelectedDay=k;const who=$('consistencyWho')?.value||'all',items=db.items.filter(x=>!x.archived&&(who==='all'||x.id===who)&&k>=String(x.createdAt||dayKey()).slice(0,10));const rows=items.map(x=>{const value=consistencyActualFor(x,k),goal=consistencyGoalFor(x,monthKey(k)),done=value+1e-9>=goal;return `<div class="goldRow"><span><strong>${esc(x.name)}</strong><br><small class="muted">${Number(value.toFixed(1))} / ${goal} ${unitLabel(unitOf(x))} · o gün yapılan</small></span><span class="goldMark">${done?'✓':'·'}</span></div>`;}).join('');$('consistencyDayInfo').innerHTML=`<div class="panel" style="margin-top:14px"><strong>${k} · Sabitlik sonuçları</strong>${rows||'<p class="muted">Bu tarih için sorumluluk yok.</p>'}</div>`;}
+function shiftConsistencyMonth(n){consistencyMonth.setMonth(consistencyMonth.getMonth()+n);consistencySelectedDay=null;renderConsistencyCalendar();}
+
 function renderAll(){
   if(!$('home'))return;
   renderHome();
   renderNegativeHabits();
   if($('detail').classList.contains('active'))renderDetail();
-  fillSelects();renderCalendar();renderTotals();renderGoldCalendar();renderSessionCalendar();renderArchive();
+  fillSelects();renderCalendar();renderTotals();renderGoldCalendar();renderConsistencyCalendar();renderSessionCalendar();renderArchive();
   try{renderReports()}catch(err){console.error('Raporlar yüklenemedi:',err);const box=$('reportStats');if(box)box.innerHTML='<p class="muted">Raporlar yüklenirken hata oluştu. Ana sayfa ve sorumluluk ekleme kullanılabilir.</p>'}
 }
 function setTheme(t){db.theme=t;document.documentElement.dataset.theme=t;save()}
