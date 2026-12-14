@@ -259,6 +259,32 @@ function save(){const payload=JSON.parse(JSON.stringify(db));writeIDB(payload).t
 const $=id=>document.getElementById(id), pad=n=>String(n).padStart(2,'0');
 let db=loadDB(), current=null, month=new Date(), sessionMonth=new Date(), selectedDay=null, selectedSessionDay=null, ticker=null, reportRange='day';
 let trackerDate=new Date();trackerDate.setHours(0,0,0,0);
+const TIMER_CHECKPOINT_KEY='sc_running_timer_checkpoint_v1';
+function persistRunningTimerCheckpoint(){
+  try{
+    const active=db.items.filter(x=>unitOf(x)==='minute'&&x.running&&Number(x.started)>0).map(x=>({id:x.id,elapsed:Number(x.elapsed)||0,started:Number(x.started)||0,sessionStartedAt:Number(x.sessionStartedAt)||Number(x.started)||0,activeGoalId:x.activeGoalId||''}));
+    if(active.length)localStorage.setItem(TIMER_CHECKPOINT_KEY,JSON.stringify({savedAt:Date.now(),items:active}));
+    else localStorage.removeItem(TIMER_CHECKPOINT_KEY);
+  }catch(e){console.warn('Kronometre kurtarma kaydı yazılamadı:',e);}
+}
+function restoreRunningTimerCheckpoint(){
+  try{
+    const raw=localStorage.getItem(TIMER_CHECKPOINT_KEY);if(!raw)return;
+    const data=JSON.parse(raw);if(!data||!Array.isArray(data.items))return;
+    let changed=false;
+    data.items.forEach(saved=>{
+      const x=db.items.find(a=>a.id===saved.id&&!a.archived);if(!x||unitOf(x)!=='minute')return;
+      // A finished/paused session already saved in IndexedDB must never be overwritten.
+      if(x.running||x.paused&&x.sessionStartedAt)return;
+      if(!Number(saved.started)||Date.now()<Number(saved.started))return;
+      x.elapsed=Math.max(0,Number(saved.elapsed)||0);x.started=Number(saved.started);x.sessionStartedAt=Number(saved.sessionStartedAt)||Number(saved.started);x.running=true;x.paused=false;x.activeGoalId=saved.activeGoalId||'';changed=true;
+    });
+    if(changed)save();
+  }catch(e){console.warn('Kronometre kurtarma kaydı okunamadı:',e);}
+}
+window.addEventListener('pagehide',persistRunningTimerCheckpoint);
+window.addEventListener('beforeunload',persistRunningTimerCheckpoint);
+
 function fmt(sec){sec=Math.max(0,Math.floor(sec));return `${pad(Math.floor(sec/3600))}:${pad(Math.floor(sec%3600/60))}:${pad(sec%60)}`}
 function dayKey(d=new Date()){return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
 function startOfDay(k){return new Date(k+'T00:00:00').getTime()}
@@ -618,6 +644,7 @@ function finish(id){
   }
   if(seconds>0){db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:dayKey(new Date(x.sessionStartedAt||x.started||Date.now())),seconds,startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:passed});}
   x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.paused=true;x.running=false;x.activeGoalId='';
+  persistRunningTimerCheckpoint();
   if(goldGoal>0&&dailyValue(x.id,dayKey())+1e-9>=goldGoal)x.goldLockUntil=goldLockUntilForToday();
   ensureMonthlyGoals();save();renderAll();if(goldIsLocked(x))goldLockMessage();else toast('Çalışma kaydedildi');
 }
@@ -643,7 +670,7 @@ function archive(id){
     const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,day:dayKey(new Date(first)),seconds,startedAt:first,endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:!minSec||seconds>=minSec});
   }
   x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.running=false;x.paused=true;
-  x.archived=true;save();current=null;go('home');toast('Sorumluluk arşive taşındı');
+  x.archived=true;persistRunningTimerCheckpoint();save();current=null;go('home');toast('Sorumluluk arşive taşındı');
 }
 function deleteItem(id){
   const x=db.items.find(a=>a.id===id);if(!x)return;
@@ -797,7 +824,7 @@ function showDay(k){
   }).join('');
 }
 function shiftMonth(n){month.setMonth(month.getMonth()+n);selectedDay=null;$('dayInfo').innerHTML='';renderCalendar()}
-function showTrackerPanel(id){['minimumGoalsEmbed','consistencyCalendarEmbed','goldCalendarEmbed'].forEach(x=>{const el=$(x);if(el)el.style.display=x===id?'block':'none';});if(id==='minimumGoalsEmbed')renderMinimumGoals();if(id==='consistencyCalendarEmbed')renderConsistencyCalendar();if(id==='goldCalendarEmbed')renderGoldCalendar();}
+function showTrackerPanel(id){const target=$(id),wasOpen=!!target&&target.style.display==='block';['minimumGoalsEmbed','consistencyCalendarEmbed','goldCalendarEmbed'].forEach(x=>{const el=$(x);if(el)el.style.display='none';});if(wasOpen)return;if(target)target.style.display='block';if(id==='minimumGoalsEmbed')renderMinimumGoals();if(id==='consistencyCalendarEmbed')renderConsistencyCalendar();if(id==='goldCalendarEmbed')renderGoldCalendar();}
 function toggleMinimumGoals(){showTrackerPanel('minimumGoalsEmbed');}
 function trackerDayKey(){return dayKey(trackerDate);}
 function shiftTrackerDate(amount){trackerDate.setDate(trackerDate.getDate()+amount);renderMinimumGoals();renderConsistencyCalendar();renderGoldCalendar();}
@@ -827,7 +854,8 @@ function saveTrackerMonthlyGoals(type,id){
  const current=monthKey();if(type==='minimum'&&x.monthlyGoals[current])x.daily=Number(x.monthlyGoals[current]);if(type==='consistency'&&Object.prototype.hasOwnProperty.call(x.consistencyMonthlyGoals,current))x.consistencyDailyGoal=Number(x.consistencyMonthlyGoals[current]);if(type==='gold'&&Object.prototype.hasOwnProperty.call(x.goldMonthlyGoals,current))x.goldDailyGoal=Number(x.goldMonthlyGoals[current]);
  save();renderAll();renderTrackerMonthlyEditor(type);toast('Aylık hedefler kaydedildi');
 }
-function renderMinimumGoals(){const k=trackerDayKey(),host=$('minimumGoalsInfo');if(!host)return;const date=$('minimumGoalsDate');if(date)date.textContent=new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'short',year:'numeric'}).format(trackerDate);const items=db.items.filter(x=>!x.archived&&k>=String(x.createdAt||k).slice(0,10));const rows=items.map(x=>{const value=dailyValue(x.id,k),goal=goalForDate(x,k),st=statusFor(x.id,k);return `<div class="goldRow"><span><strong>${esc(x.name)}</strong><br><small class="muted">${formatTrackerValue(x,value)} / ${goal} ${unitLabel(unitOf(x))}</small></span><span class="goldMark">${st==='done'?'✓':st==='missed'?'✕':'·'}</span></div>`;}).join('');host.innerHTML=rows||'<p class="muted">Bu tarihte aktif sorumluluk yok.</p>';}
+function minimumTrackerStatusFor(x,k){const value=dailyValue(x.id,k),goal=goalForDate(x,k);return {value,goal,done:goal>0&&value+1e-9>=goal};}
+function renderMinimumGoals(){const k=trackerDayKey(),host=$('minimumGoalsInfo');if(!host)return;const date=$('minimumGoalsDate');if(date)date.textContent=new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'short',year:'numeric'}).format(trackerDate);const items=db.items.filter(x=>!x.archived&&k>=String(x.createdAt||k).slice(0,10));const rows=items.map(x=>{const {value,goal,done}=minimumTrackerStatusFor(x,k);return `<div class="goldRow"><span><strong>${esc(x.name)}</strong><br><small class="muted">${formatTrackerValue(x,value)} / ${goal} ${unitLabel(unitOf(x))}</small></span><span class="goldMark">${done?'✓':'·'}</span></div>`;}).join('');host.innerHTML=rows||'<p class="muted">Bu tarihte aktif sorumluluk yok.</p>'; }
 function formatTotalDuration(minutes){
   const totalSeconds=Math.round(minutes*60);
   if(totalSeconds<60)return `${totalSeconds} saniye`;
@@ -881,7 +909,7 @@ function renderDailyTotals(){
   $('dailyTotalsTable').innerHTML=`<div style="overflow-x:auto"><table class="statusTable"><thead><tr><th>Tarih</th>${heads}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function renderTotals(){
-  const rows=db.items.map(x=>{
+  const rows=db.items.filter(x=>!x.archived).map(x=>{
     const u=unitOf(x);
     let value=db.sessions.filter(s=>s.id===x.id).reduce((a,s)=>a+(u==='minute'?(s.seconds||0)/60:(s.amount||0)),0);
     if(u==='minute'&&(x.running||x.paused))value+=elapsed(x)/60;
@@ -1296,6 +1324,7 @@ function updateNegativeTimerDisplays(){
 function checkGoldThresholds(){enforceGoldTimerLimits();}
 
 function tick(){
+  persistRunningTimerCheckpoint();
   let oldDay=window.__scLastDay||dayKey();
   splitRunningAtMidnight();
   enforceGoldTimerLimits();
@@ -1368,7 +1397,7 @@ async function cloudUpdatePassword(){
 }
 async function initCloud(){cloudRender();const {data,error}=await supabaseClient.auth.getSession();if(error){cloudMessage('Oturum kontrol edilemedi: '+error.message);return;}if(data.session){cloudUser=data.session.user;cloudRender();await cloudInitialSync();}else cloudMessage('Senkronizasyon için giriş yap.');supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){$('cloudRecoveryBox').style.display='block';cloudMessage('Yeni şifreni belirle.');}if(event==='SIGNED_OUT'){cloudUser=null;cloudReady=false;cloudRender();cloudMessage('Hesaptan çıkış yapıldı.');}});}
 
-async function initializeApp(){try{idb=await openAppDB();const stored=await readIDB();if(stored&&Array.isArray(stored.items)&&Array.isArray(stored.sessions)){db=stored;}else{db=loadLegacyDB();await writeIDB(JSON.parse(JSON.stringify(db)));}}catch(err){console.error('IndexedDB başlatılamadı:',err);db=loadLegacyDB();toast('IndexedDB kullanılamıyor. Eski kayıtlar geçici olarak kullanılacak.');}db.items.forEach(x=>{if(!x.unit){x.unit='minute';if(x.longGoal==null)x.longGoal=(x.hours||100)*60;}if(!x.createdAt){const first=db.sessions.filter(s=>s.id===x.id).map(s=>s.day).sort()[0];x.createdAt=first||dayKey();}if(x.minSessionMinutes==null)x.minSessionMinutes=0;if(x.deleteThreshold==null)x.deleteThreshold=minimumDeleteThreshold(unitOf(x));if(x.goldDailyGoal==null)x.goldDailyGoal=0;if(!x.goldMonthlyGoals||typeof x.goldMonthlyGoals!=='object')x.goldMonthlyGoals={};if(!x.monthlyGoals||typeof x.monthlyGoals!=='object')x.monthlyGoals={};});cleanupLegacyResponsibilityData();ensureMonthlyGoals();document.documentElement.dataset.theme=db.theme||'light';splitRunningAtMidnight();$('dateLabel').textContent=new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(new Date());ensureNegativeData();finalizeNegativeTimerDays();if(db.negativeHabits.length===0)db.negativeHabits.push({id:'nh_nofap',name:'NoFap Sayacı',createdAt:dayKey()});save();renderAll();checkNegativePrompts();ticker=setInterval(tick,1000);}
+async function initializeApp(){try{idb=await openAppDB();const stored=await readIDB();if(stored&&Array.isArray(stored.items)&&Array.isArray(stored.sessions)){db=stored;}else{db=loadLegacyDB();await writeIDB(JSON.parse(JSON.stringify(db)));}}catch(err){console.error('IndexedDB başlatılamadı:',err);db=loadLegacyDB();toast('IndexedDB kullanılamıyor. Eski kayıtlar geçici olarak kullanılacak.');}db.items.forEach(x=>{if(!x.unit){x.unit='minute';if(x.longGoal==null)x.longGoal=(x.hours||100)*60;}if(!x.createdAt){const first=db.sessions.filter(s=>s.id===x.id).map(s=>s.day).sort()[0];x.createdAt=first||dayKey();}if(x.minSessionMinutes==null)x.minSessionMinutes=0;if(x.deleteThreshold==null)x.deleteThreshold=minimumDeleteThreshold(unitOf(x));if(x.goldDailyGoal==null)x.goldDailyGoal=0;if(!x.goldMonthlyGoals||typeof x.goldMonthlyGoals!=='object')x.goldMonthlyGoals={};if(!x.monthlyGoals||typeof x.monthlyGoals!=='object')x.monthlyGoals={};});cleanupLegacyResponsibilityData();ensureMonthlyGoals();restoreRunningTimerCheckpoint();document.documentElement.dataset.theme=db.theme||'light';splitRunningAtMidnight();$('dateLabel').textContent=new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(new Date());ensureNegativeData();finalizeNegativeTimerDays();if(db.negativeHabits.length===0)db.negativeHabits.push({id:'nh_nofap',name:'NoFap Sayacı',createdAt:dayKey()});save();renderAll();checkNegativePrompts();ticker=setInterval(tick,1000);}
 initializeApp().then(initCloud);
 </script>
 
