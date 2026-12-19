@@ -233,9 +233,10 @@ input,select,textarea,button{max-width:100%;min-width:0}
 <div id="longTermTargets"></div>
 </div>
 </section>
+<section id="breakPage" class="page"><div class="sectionhead"><h2>☕ Mola</h2></div><div class="hero"><small>BİRİKEN MOLA SÜREN</small><div class="big" id="breakBalance">00:00:00</div><small>Çalıştığın her 1 saniye için 2 saniye mola kazanırsın.</small></div><div class="panel"><div class="muted">Mola sayacı</div><div class="timer" id="breakTimer">00:00:00</div><div class="row"><button class="primary" id="breakStartBtn" onclick="startBreak()">Molayı başlat</button><button class="secondary" id="breakPauseBtn" onclick="pauseBreak()" style="display:none">Molayı duraklat</button></div><p class="muted" id="breakStatus" style="margin-top:12px">Çalışma kronometrelerin ilerledikçe mola süren birikir.</p></div><div class="panel"><strong>Bildirimler</strong><p class="muted">Mola süren bittiğinde tarayıcı bildirimi gönderilir. Bildirim izni vermen gerekir.</p><button class="secondary" onclick="requestBreakNotificationPermission()" id="breakPermissionBtn">Bildirim iznini aç</button><div class="muted" id="breakPermissionStatus" style="margin-top:8px"></div></div></section>
 <section id="settings" class="page"><div class="sectionhead"><h2>Ayarlar</h2></div><div class="panel"><strong>☁️ Bulut senkronizasyonu</strong><p class="muted">Aynı hesabı telefonunda ve bilgisayarında kullanarak sorumluluk kayıtlarını eşitle. Önce e-posta ve şifrenle giriş yap veya hesap oluştur.</p><div id="cloudStatus" class="muted" style="margin:8px 0">Bağlantı hazırlanıyor…</div><div id="cloudAuthForm"><label class="muted" for="cloudEmail">E-posta</label><input class="field" id="cloudEmail" type="email" autocomplete="email" placeholder="E-posta adresin"><label class="muted" for="cloudPassword">Şifre</label><input class="field" id="cloudPassword" type="password" autocomplete="current-password" placeholder="En az 6 karakter"><div class="row"><button class="primary" onclick="cloudSignIn()">Giriş yap</button><button class="secondary" onclick="cloudSignUp()">Hesap oluştur</button></div><button class="secondary" style="margin-top:8px" onclick="cloudResetPassword()">Şifremi unuttum</button></div><div id="cloudRecoveryBox" style="display:none;margin-top:12px"><label class="muted" for="cloudNewPassword">Yeni şifre</label><input class="field" id="cloudNewPassword" type="password" autocomplete="new-password" placeholder="En az 6 karakter"><button class="primary" style="margin-top:8px" onclick="cloudUpdatePassword()">Yeni şifreyi kaydet</button></div><div id="cloudAccount" style="display:none"><div id="cloudUserEmail" class="muted" style="margin:8px 0"></div><div class="row"><button class="primary" onclick="cloudSyncNow()">Şimdi eşitle</button><button class="secondary" onclick="cloudSignOut()">Çıkış yap</button></div></div><p class="muted" style="margin-top:10px">İlk eşitlemede bu cihazda ve bulutta ayrı ayrı kayıt varsa hangisinin kullanılacağını sorar. Otomatik eşitleme, giriş yaptıktan sonra kayıt değişikliklerinde devreye girer. Yine de düzenli yedek almanı öneririm.</p></div><div class="panel"><strong>Görünüm</strong><p class="muted">Açık veya koyu tema seç.</p><div class="row"><button class="secondary" onclick="setTheme('light')">Açık tema</button><button class="secondary" onclick="setTheme('dark')">Koyu tema</button></div></div><div class="panel"><strong>Yedekleme</strong><p class="muted">Tüm kayıtlarını dosyaya aktar veya daha önce aldığın yedeği geri yükle.</p><div class="row"><button class="primary" onclick="backup()">Yedek oluştur</button><label class="secondary">Yedekten geri yükle<input type="file" accept="application/json" hidden onchange="restore(event)"></label></div></div><div class="panel"><strong>Excel / CSV dışa aktarma</strong><p class="muted">Kayıtlarını Excel veya başka bir tablo programında açabileceğin CSV dosyaları olarak indir. Çalışma kayıtları ve sorumluluk özeti ayrı dosyalardır.</p><div class="row"><button class="primary" onclick="exportSessionsCSV()">Çalışma kayıtlarını indir</button><button class="secondary" onclick="exportSummaryCSV()">Sorumluluk özetini indir</button></div></div><div class="panel"><strong>Arşiv</strong><div id="archiveList"></div></div><div class="panel"><strong>Veriler ve güvenlik</strong><p class="muted">Kayıtların bu cihazda IndexedDB veritabanında saklanır. Eski localStorage kayıtların ilk açılışta otomatik olarak buraya aktarılır ve eski kopya güvenlik için silinmez. Her işlemden sonra otomatik kaydedilir. Önceki kayıt durumunun bir kurtarma kopyası da tutulur. Chrome'un site/tarayıcı verilerini silmek veya cihazı değiştirmek kayıtları kaybettirebilir. Bu nedenle düzenli olarak yedek oluşturup dosyayı telefonunun dışında da sakla.</p><button class="secondary" onclick="backup()">Şimdi yedek al</button></div></section>
 </div>
-<nav class="nav"><div class="navin" style="grid-template-columns:repeat(7,1fr)"><button class="active" data-page="home" onclick="go('home')"><b>⌂</b>Ana Sayfa</button><button data-page="calendar" onclick="go('calendar')"><b>▦</b>Takvim</button><button data-page="totals" onclick="go('totals')"><b>∑</b>Toplam</button><button data-page="negativeHabits" onclick="go('negativeHabits')"><b>✕</b>Negatif</button><button data-page="sessionsPage" onclick="go('sessionsPage')"><b>◷</b>Seans</button><button data-page="reports" onclick="go('reports')"><b>▥</b>Hedef Takip</button><button data-page="settings" onclick="go('settings')"><b>⚙</b>Ayarlar</button></div></nav>
+<nav class="nav"><div class="navin" style="grid-template-columns:repeat(8,1fr)"><button class="active" data-page="home" onclick="go('home')"><b>⌂</b>Ana Sayfa</button><button data-page="calendar" onclick="go('calendar')"><b>▦</b>Takvim</button><button data-page="totals" onclick="go('totals')"><b>∑</b>Toplam</button><button data-page="negativeHabits" onclick="go('negativeHabits')"><b>✕</b>Negatif</button><button data-page="sessionsPage" onclick="go('sessionsPage')"><b>◷</b>Seans</button><button data-page="reports" onclick="go('reports')"><b>▥</b>Hedef Takip</button><button data-page="breakPage" onclick="go('breakPage')"><b>☕</b>Mola</button><button data-page="settings" onclick="go('settings')"><b>⚙</b>Ayarlar</button></div></nav>
 <div class="toast" id="toast"></div><div class="negPrompt" id="negPrompt"><div class="negPromptBox"><h3 id="negPromptTitle">Günlük kontrol</h3><p id="negPromptText"></p><div class="row"><button class="primary" onclick="answerNegativePrompt(true)">Korudum ✓</button><button class="secondary" onclick="answerNegativePrompt(false)">Bozdum ✕</button></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -282,7 +283,7 @@ function restoreRunningTimerCheckpoint(){
     if(changed)save();
   }catch(e){console.warn('Kronometre kurtarma kaydı okunamadı:',e);}
 }
-window.addEventListener('pagehide',persistRunningTimerCheckpoint);
+window.addEventListener('pagehide',()=>{accrueBreakCredit();save();persistRunningTimerCheckpoint();});
 window.addEventListener('beforeunload',persistRunningTimerCheckpoint);
 
 function fmt(sec){sec=Math.max(0,Math.floor(sec));return `${pad(Math.floor(sec/3600))}:${pad(Math.floor(sec%3600/60))}:${pad(sec%60)}`}
@@ -1229,6 +1230,7 @@ function shiftConsistencyMonth(n){consistencyMonth.setMonth(consistencyMonth.get
 function renderAll(){
   if(!$('home'))return;
   renderHome();
+  renderBreak();
   renderNegativeHabits();
   if($('detail').classList.contains('active'))renderDetail();
   fillSelects();renderCalendar();renderTotals();renderGoldCalendar();renderConsistencyCalendar();renderSessionCalendar();renderArchive();
@@ -1323,7 +1325,44 @@ function updateNegativeTimerDisplays(){
 }
 function checkGoldThresholds(){enforceGoldTimerLimits();}
 
+function breakBalanceSeconds(){return Math.max(0,Number(db.breakBalanceSeconds)||0)}
+function breakRemainingSeconds(){if(!db.breakEndsAt)return breakBalanceSeconds();return Math.max(0,(Number(db.breakEndsAt)-Date.now())/1000)}
+function hasRunningWorkTimer(){return db.items.some(x=>!x.archived&&unitOf(x)==='minute'&&x.running&&Number(x.started)>0)}
+function accrueBreakCredit(now=Date.now()){
+  const last=Number(db.breakLastWorkAt)||now;
+  const delta=Math.max(0,Math.min(10,(now-last)/1000));
+  if(hasRunningWorkTimer()&&delta>0){db.breakBalanceSeconds=breakBalanceSeconds()+delta*2;}
+  db.breakLastWorkAt=now;
+}
+function requestBreakNotificationPermission(){
+  if(!('Notification' in window)){toast('Bu tarayıcı bildirimleri desteklemiyor.');return;}
+  Notification.requestPermission().then(permission=>{updateBreakPermissionStatus();if(permission==='granted')toast('Bildirim izni verildi.');else toast('Bildirim izni verilmedi.');}).catch(()=>toast('Bildirim izni alınamadı.'));
+}
+function updateBreakPermissionStatus(){const el=$('breakPermissionStatus'),btn=$('breakPermissionBtn');if(!el)return;if(!('Notification' in window)){el.textContent='Tarayıcı bildirim desteği yok.';btn.disabled=true;return;}const p=Notification.permission;el.textContent=p==='granted'?'✓ Bildirim izni açık':p==='denied'?'Bildirim izni engellenmiş. Tarayıcı ayarlarından açabilirsin.':'Bildirim izni henüz verilmedi.';btn.textContent=p==='granted'?'Bildirim izni açık':'Bildirim iznini aç';}
+function notifyBreakFinished(){
+  if(db.breakNotifiedAt===db.breakEndsAt)return;
+  db.breakNotifiedAt=db.breakEndsAt;db.breakEndsAt=0;db.breakBalanceSeconds=0;save();
+  toast('Mola bitti! Sorumluluğuna geri dön.');
+  if('Notification' in window&&Notification.permission==='granted'){
+    try{const n=new Notification('Mola süren bitti!',{body:'Sorumluluğuna geri dön.',tag:'sc-break-finished',renotify:false});n.onclick=()=>{window.focus();go('home');n.close();};}catch(e){console.warn('Bildirim gösterilemedi:',e);}
+  }
+  renderBreak();
+}
+function startBreak(){
+  accrueBreakCredit();const bal=breakBalanceSeconds();if(bal<1){toast('Henüz kullanabileceğin mola süren yok.');return;}
+  db.breakEndsAt=Date.now()+bal*1000;db.breakNotifiedAt=0;save();renderBreak();toast('Mola başladı.');
+}
+function pauseBreak(){
+  const left=breakRemainingSeconds();db.breakBalanceSeconds=left;db.breakEndsAt=0;save();renderBreak();toast('Mola duraklatıldı. Kalan süre korundu.');
+}
+function renderBreak(){
+  if(!$('breakBalance'))return;const left=breakRemainingSeconds();$('breakBalance').textContent=fmt(breakBalanceSeconds());$('breakTimer').textContent=fmt(left);const active=!!db.breakEndsAt;$('breakStartBtn').style.display=active?'none':'inline-block';$('breakPauseBtn').style.display=active?'inline-block':'none';$('breakStatus').textContent=active?'Mola sayacı çalışıyor.':'Çalışma kronometrelerin ilerledikçe mola süren birikir.';updateBreakPermissionStatus();
+}
+
 function tick(){
+  accrueBreakCredit();
+  if(db.breakEndsAt&&breakRemainingSeconds()<=0)notifyBreakFinished();
+  renderBreak();
   persistRunningTimerCheckpoint();
   let oldDay=window.__scLastDay||dayKey();
   splitRunningAtMidnight();
@@ -1397,7 +1436,7 @@ async function cloudUpdatePassword(){
 }
 async function initCloud(){cloudRender();const {data,error}=await supabaseClient.auth.getSession();if(error){cloudMessage('Oturum kontrol edilemedi: '+error.message);return;}if(data.session){cloudUser=data.session.user;cloudRender();await cloudInitialSync();}else cloudMessage('Senkronizasyon için giriş yap.');supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){$('cloudRecoveryBox').style.display='block';cloudMessage('Yeni şifreni belirle.');}if(event==='SIGNED_OUT'){cloudUser=null;cloudReady=false;cloudRender();cloudMessage('Hesaptan çıkış yapıldı.');}});}
 
-async function initializeApp(){try{idb=await openAppDB();const stored=await readIDB();if(stored&&Array.isArray(stored.items)&&Array.isArray(stored.sessions)){db=stored;}else{db=loadLegacyDB();await writeIDB(JSON.parse(JSON.stringify(db)));}}catch(err){console.error('IndexedDB başlatılamadı:',err);db=loadLegacyDB();toast('IndexedDB kullanılamıyor. Eski kayıtlar geçici olarak kullanılacak.');}db.items.forEach(x=>{if(!x.unit){x.unit='minute';if(x.longGoal==null)x.longGoal=(x.hours||100)*60;}if(!x.createdAt){const first=db.sessions.filter(s=>s.id===x.id).map(s=>s.day).sort()[0];x.createdAt=first||dayKey();}if(x.minSessionMinutes==null)x.minSessionMinutes=0;if(x.deleteThreshold==null)x.deleteThreshold=minimumDeleteThreshold(unitOf(x));if(x.goldDailyGoal==null)x.goldDailyGoal=0;if(!x.goldMonthlyGoals||typeof x.goldMonthlyGoals!=='object')x.goldMonthlyGoals={};if(!x.monthlyGoals||typeof x.monthlyGoals!=='object')x.monthlyGoals={};});cleanupLegacyResponsibilityData();ensureMonthlyGoals();restoreRunningTimerCheckpoint();document.documentElement.dataset.theme=db.theme||'light';splitRunningAtMidnight();$('dateLabel').textContent=new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(new Date());ensureNegativeData();finalizeNegativeTimerDays();if(db.negativeHabits.length===0)db.negativeHabits.push({id:'nh_nofap',name:'NoFap Sayacı',createdAt:dayKey()});save();renderAll();checkNegativePrompts();ticker=setInterval(tick,1000);}
+async function initializeApp(){try{idb=await openAppDB();const stored=await readIDB();if(stored&&Array.isArray(stored.items)&&Array.isArray(stored.sessions)){db=stored;}else{db=loadLegacyDB();await writeIDB(JSON.parse(JSON.stringify(db)));}}catch(err){console.error('IndexedDB başlatılamadı:',err);db=loadLegacyDB();toast('IndexedDB kullanılamıyor. Eski kayıtlar geçici olarak kullanılacak.');}db.items.forEach(x=>{if(!x.unit){x.unit='minute';if(x.longGoal==null)x.longGoal=(x.hours||100)*60;}if(!x.createdAt){const first=db.sessions.filter(s=>s.id===x.id).map(s=>s.day).sort()[0];x.createdAt=first||dayKey();}if(x.minSessionMinutes==null)x.minSessionMinutes=0;if(x.deleteThreshold==null)x.deleteThreshold=minimumDeleteThreshold(unitOf(x));if(x.goldDailyGoal==null)x.goldDailyGoal=0;if(!x.goldMonthlyGoals||typeof x.goldMonthlyGoals!=='object')x.goldMonthlyGoals={};if(!x.monthlyGoals||typeof x.monthlyGoals!=='object')x.monthlyGoals={};});cleanupLegacyResponsibilityData();ensureMonthlyGoals();restoreRunningTimerCheckpoint();if(!Number(db.breakLastWorkAt))db.breakLastWorkAt=Date.now();document.documentElement.dataset.theme=db.theme||'light';splitRunningAtMidnight();$('dateLabel').textContent=new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(new Date());ensureNegativeData();finalizeNegativeTimerDays();if(db.negativeHabits.length===0)db.negativeHabits.push({id:'nh_nofap',name:'NoFap Sayacı',createdAt:dayKey()});save();renderAll();checkNegativePrompts();ticker=setInterval(tick,1000);}
 initializeApp().then(initCloud);
 </script>
 
