@@ -413,13 +413,18 @@ function setMarathonMode(id,enabled){
   save();renderAll();
   toast(enabled?(wasEnabled?'Gün maratonu etkin. Mevcut ilerlemen korundu.':'Gün maratonu başladı! İlk hedefin '+x.marathonBase+' '+unitLabel(unitOf(x))+'.'):'Gün maratonu duraklatıldı. Kayıtların ve başlangıç tarihin korundu.');
 }
+function editMarathonSettings(id){
+  const x=db.items.find(a=>a.id===id);if(!x)return;
+  x.marathonSettingsEditing=true;renderAll();
+}
 function saveMarathonSettings(id){
   const x=db.items.find(a=>a.id===id);if(!x)return;
   const base=Number($('marathonBase_'+id)?.value);
   const every=Number($('marathonEvery_'+id)?.value);
   if(!Number.isFinite(base)||base<1||!Number.isInteger(every)||every<1){toast('Başlangıç hedefi ve artış aralığı en az 1 olmalı.');return;}
   x.marathonBase=base;x.marathonEveryDays=every;
-  save();renderAll();toast('Gün maratonu ayarları kaydedildi.');
+  x.marathonSettingsLocked=true;x.marathonSettingsEditing=false;
+  save();renderAll();toast('Gün maratonu ayarları kaydedildi ve kilitlendi. Değiştirmek için Düzenle’ye bas.');
 }
 function addDaysKey(k,n){
   const d=new Date(k+'T00:00:00');d.setDate(d.getDate()+n);return dayKey(d);
@@ -682,7 +687,7 @@ function addAmount(id){
   let amount=Number(v.replace(',','.'));if(!Number.isFinite(amount)||amount<=0){alert('Lütfen sıfırdan büyük geçerli bir sayı gir.');return}
   const remaining=goldRemainingToday(x);if(amount>remaining+1e-9){alert(`Altın tik üst sınırını aşamazsın. Bugün en fazla ${Number(remaining.toFixed(2))} ${unitLabel(unitOf(x))} ekleyebilirsin.`);return;}
   db.sessions.push({id:x.id,day:dayKey(),amount,unit:unitOf(x),createdAt:Date.now()});ensureMonthlyGoals();
-  if(goldGoalFor(x,monthKey())>0&&goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey()))x.goldLockUntil=goldLockUntilForToday();
+  if(goldGoalFor(x,monthKey())>0&&goldTodayValue(x)+1e-9>=dailyWorkCap(x,today))x.goldLockUntil=goldLockUntilForToday();
   save();renderAll();if(goldIsLocked(x))goldLockMessage();else toast(amount+' '+unitLabel(unitOf(x))+' eklendi')
 }
 function start(id){
@@ -725,9 +730,9 @@ function editTimer(id){
     seconds=Math.round(minutes*60);
   }
   const loggedTodaySeconds=db.sessions.filter(z=>z.id===x.id&&z.day===dayKey()&&(z.unit||'minute')==='minute').reduce((n,z)=>n+(Number(z.seconds)||0),0);
-  const activeGoldGoal=goldGoalFor(x,monthKey());
+  const activeGoldGoal=dailyWorkCap(x,dayKey());
   const remainingSeconds=activeGoldGoal>0?Math.max(0,activeGoldGoal*60-loggedTodaySeconds):Infinity;
-  if(seconds>remainingSeconds+0.5){alert(`Altın tik üst sınırını aşamazsın. Bugün kronometreye en fazla ${fmt(Math.floor(remainingSeconds))} daha ekleyebilirsin.`);return;}
+  if(seconds>remainingSeconds+0.5){alert(`Günlük hedef sınırını aşamazsın. Bugünkü hedefin ${activeGoldGoal} dakika. En fazla ${fmt(Math.floor(remainingSeconds))} daha ekleyebilirsin.`);return;}
   const wasRunning=!!x.running;
   x.elapsed=seconds;x.started=wasRunning?Date.now():0;x.paused=!wasRunning;
   x.sessionStartedAt=seconds>0?(x.sessionStartedAt||Date.now()):0;
@@ -803,6 +808,8 @@ function setCountdownDuration(id,value){
  const x=db.items.find(a=>a.id===id);if(!x||x.countdownRunning)return;
  const mins=Number(String(value).replace(',','.'));
  if(!Number.isFinite(mins)||mins<=0){toast('Süre 0’dan büyük olmalı.');renderHome();return;}
+ const remaining=remainingWorkSeconds(x);
+ if(mins*60>remaining+0.5){toast(`Günlük hedefin ${dailyWorkCap(x)} dakika. En fazla ${fmt(remaining)} süre ayarlayabilirsin.`);renderHome();return;}
  x.countdownDuration=Math.round(mins*60);
  x.countdownRemaining=x.countdownDuration;
  x.countdownDone=false;
@@ -815,7 +822,11 @@ function startCountdown(id){
  if(!x.countdownRemaining||x.countdownDone){
   const mins=Number($('countdownMinutes_'+id)?.value);
   if(!Number.isFinite(mins)||mins<=0){toast('Geçerli bir dakika gir.');return;}
+  const remaining=remainingWorkSeconds(x);
+  if(mins*60>remaining+0.5){toast(`Günlük hedefin ${dailyWorkCap(x)} dakika. En fazla ${fmt(remaining)} süre ayarlayabilirsin.`);return;}
   x.countdownDuration=Math.round(mins*60);x.countdownRemaining=x.countdownDuration;x.countdownDone=false;
+ }else if(x.countdownRemaining>remainingWorkSeconds(x)+0.5){
+  toast(`Günlük hedef sınırını aşıyor. En fazla ${fmt(remainingWorkSeconds(x))} süre ayarlayabilirsin.`);return;
  }
  x.countdownStarted=Date.now();x.countdownRunning=true;x.homeTimerMode='countdown';save();renderHome();toast('Zamanlayıcı başladı.');
 }
@@ -827,7 +838,9 @@ function saveCountdown(id){
  const x=db.items.find(a=>a.id===id);if(!x||!x.countdownDone)return;
  if(!guardGoldEntry(x))return;
  const seconds=Math.max(0,Math.floor(Number(x.countdownDuration)||0));
+ const remaining=remainingWorkSeconds(x);
  if(seconds<=0){toast('Kaydedilecek süre bulunamadı.');return;}
+ if(seconds>remaining+0.5){toast(`Günlük hedef sınırını aşamazsın. En fazla ${fmt(remaining)} kaydedebilirsin.`);return;}
  const logged=db.sessions.filter(s=>s.id===id&&s.day===dayKey()&&(s.unit||'minute')==='minute').reduce((n,s)=>n+(Number(s.seconds)||0),0);
  const cap=goldGoalFor(x,monthKey()),allowed=cap>0?Math.max(0,Math.floor(cap*60-logged)):seconds;
  const actual=Math.min(seconds,allowed);
@@ -877,7 +890,7 @@ function renderHome(){
     let timerBlock=u==='minute'?`<div class="homeTimer"><div class="row" style="justify-content:space-between;align-items:center"><span class="timerLabel">Çalışma sayacı</span><select class="field" style="width:auto;margin:0" onchange="setHomeTimerMode('${x.id}',this.value)"><option value="stopwatch" ${(x.homeTimerMode||'stopwatch')==='stopwatch'?'selected':''}>Kronometre</option><option value="countdown" ${x.homeTimerMode==='countdown'?'selected':''}>Zamanlayıcı</option></select></div>${x.homeTimerMode==='countdown'?`<strong data-countdown-display="${x.id}">${countdownText}</strong><div class="row" style="gap:6px;flex-wrap:wrap"><input class="field" style="width:90px;margin:0" type="number" min="1" step="1" id="countdownMinutes_${x.id}" value="${Math.max(1,Math.ceil((Number(!x.countdownDone&&x.countdownRemaining>0&&!x.countdownRunning?x.countdownRemaining:x.countdownDuration)||1500)/60))}" onchange="setCountdownDuration('${x.id}',this.value)" ${x.countdownRunning?'disabled':''}><span class="muted">dakika</span><button class="smallbtn" onclick="startCountdown('${x.id}')" ${x.countdownRunning?'disabled':''}>▶ Başlat</button><button class="smallbtn" onclick="pauseCountdown('${x.id}')" ${x.countdownRunning?'':'disabled'}>Duraklat</button><button class="smallbtn" onclick="saveCountdown('${x.id}')" ${x.countdownDone?'':'disabled'}>Kaydet</button></div>`:`<strong data-stopwatch-display="${x.id}">${timer}</strong><div class="row" style="gap:6px"><button class="smallbtn" onclick="${x.running?'finish':'start'}('${x.id}')">${x.running?'■ Bitir ve kaydet':'▶ Başlat'}</button><button class="smallbtn" onclick="editTimer('${x.id}')">Süreyi düzenle</button></div>`}</div><div class="monthCommitment">${monthGoalText}</div>`:
       `<div class="homeTimer"><span class="muted">Manuel ekleme</span><button class="smallbtn" onclick="addAmount('${x.id}')">＋ ${unitLabel(u)} ekle</button></div><div class="monthCommitment">${monthGoalText}</div>`;
     let longText=u==='minute'?`${(long/3600).toFixed(1)} / ${(goal/60).toFixed(1)} saat`:`${Number(long.toFixed(1))} / ${goal} ${unitLongLabel(u)}`;
-    return `<div class="item" draggable="true" data-item-id="${x.id}" ondragstart="dragResponsibility(event)" ondragover="allowResponsibilityDrop(event)" ondrop="dropResponsibility(event)" ondragend="clearResponsibilityDrag()"><div class="itemtop"><span class="dragHandle" title="Sürükleyerek sırala">⠿</span><span class="dot" style="background:${x.color}"></span><span class="name" onclick="openDetail('${x.id}')">${esc(x.name)}</span>${u==='minute'?`<button class="start" aria-label="${x.running?'Bitir ve kaydet':'Başlat'}" title="${x.homeTimerMode==='countdown'?'Zamanlayıcı modunda kronometre kapalı':'Kronometreyi başlat'}" ${x.homeTimerMode==='countdown'?'disabled':''} onclick="${x.running?'finish':'start'}('${x.id}')">${x.running?'■':'▶'}</button>`:''}</div>${timerBlock}<div class="marathonSettings" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>🏃 Gün maratonu</strong><label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" ${x.marathonMode?'checked':''} onchange="setMarathonMode('${x.id}',this.checked)"> Aktif</label></div>${x.marathonMode?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><label class="muted">Başlangıç</label><input class="field" id="marathonBase_${x.id}" type="number" min="1" step="0.1" value="${Number(x.marathonBase)||1}" style="width:76px;margin:0"><label class="muted">Her</label><select class="field" id="marathonEvery_${x.id}" style="width:auto;margin:0">${[1,2,3,4,5,6,7,10,14,30].map(n=>`<option value="${n}" ${(Number(x.marathonEveryDays)||1)===n?'selected':''}>${n} gün</option>`).join('')}</select><span class="muted">+1 ${unitLabel(u)}</span><button class="smallbtn" onclick="saveMarathonSettings('${x.id}')">Kaydet</button></div><div class="muted" style="font-size:12px;margin-top:6px">Bugünkü maraton hedefi: <strong>${goalForDate(x,dayKey())} ${unitLabel(u)}</strong></div>`:`<div class="muted" style="font-size:12px;margin-top:4px">Her gün veya belirlediğin aralıkta hedefin +1 artar.</div>`}</div><div class="numbers"><strong>${progress}</strong><span class="muted">${met?'✓ Hedef günü tamamlandı':`${Number(Math.max(0,quota-value).toFixed(1))} ${unitLabel(u)} kaldı`}</span></div><div class="bar"><i style="width:${pct}%;background:${x.color}"></i></div><div class="long"><span>Uzun vadeli hedef</span><strong>${longText} · %${Math.min(100,long/goal*100).toFixed(1)}</strong></div><div class="long"><span>🔥 Güncel seri</span><strong>${streakFor(x.id).current} gün · Rekor ${streakFor(x.id).best} gün</strong></div></div>`
+    return `<div class="item" draggable="true" data-item-id="${x.id}" ondragstart="dragResponsibility(event)" ondragover="allowResponsibilityDrop(event)" ondrop="dropResponsibility(event)" ondragend="clearResponsibilityDrag()"><div class="itemtop"><span class="dragHandle" title="Sürükleyerek sırala">⠿</span><span class="dot" style="background:${x.color}"></span><span class="name" onclick="openDetail('${x.id}')">${esc(x.name)}</span>${u==='minute'?`<button class="start" aria-label="${x.running?'Bitir ve kaydet':'Başlat'}" title="${x.homeTimerMode==='countdown'?'Zamanlayıcı modunda kronometre kapalı':'Kronometreyi başlat'}" ${x.homeTimerMode==='countdown'?'disabled':''} onclick="${x.running?'finish':'start'}('${x.id}')">${x.running?'■':'▶'}</button>`:''}</div>${timerBlock}<div class="marathonSettings" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>🏃 Gün maratonu</strong><label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" ${x.marathonMode?'checked':''} onchange="setMarathonMode('${x.id}',this.checked)"> Aktif</label></div>${x.marathonMode?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><label class="muted">Başlangıç</label><input class="field" id="marathonBase_${x.id}" type="number" min="1" step="0.1" value="${Number(x.marathonBase)||1}" style="width:76px;margin:0" ${x.marathonSettingsLocked&&!x.marathonSettingsEditing?'disabled':''}><label class="muted">Her</label><select class="field" id="marathonEvery_${x.id}" style="width:auto;margin:0" ${x.marathonSettingsLocked&&!x.marathonSettingsEditing?'disabled':''}>${[1,2,3,4,5,6,7,10,14,30].map(n=>`<option value="${n}" ${(Number(x.marathonEveryDays)||1)===n?'selected':''}>${n} gün</option>`).join('')}</select><span class="muted">+1 ${unitLabel(u)}</span>${x.marathonSettingsLocked&&!x.marathonSettingsEditing?`<button class="smallbtn" onclick="editMarathonSettings('${x.id}')">Düzenle</button>`:`<button class="smallbtn" onclick="saveMarathonSettings('${x.id}')">Kaydet</button>`}</div><div class="muted" style="font-size:12px;margin-top:6px">Bugünkü maraton hedefi: <strong>${goalForDate(x,dayKey())} ${unitLabel(u)}</strong></div>`:`<div class="muted" style="font-size:12px;margin-top:4px">Her gün veya belirlediğin aralıkta hedefin +1 artar.</div>`}</div><div class="numbers"><strong>${progress}</strong><span class="muted">${met?'✓ Hedef günü tamamlandı':`${Number(Math.max(0,quota-value).toFixed(1))} ${unitLabel(u)} kaldı`}</span></div><div class="bar"><i style="width:${pct}%;background:${x.color}"></i></div><div class="long"><span>Uzun vadeli hedef</span><strong>${longText} · %${Math.min(100,long/goal*100).toFixed(1)}</strong></div><div class="long"><span>🔥 Güncel seri</span><strong>${streakFor(x.id).current} gün · Rekor ${streakFor(x.id).best} gün</strong></div></div>`
   }).join(''):'<div class="empty">Henüz sorumluluk eklemedin.<br>＋ Ekle düğmesiyle ilk sorumluluğunu oluştur.</div>'
 }
 function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -896,7 +909,21 @@ function editSession(i){
   let m=prompt('Yeni değer ('+label+'):',initial);if(m===null)return;let value=Number(m.replace(',','.'));
   if(Number.isFinite(value)&&value>0){if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0){const other=db.sessions.filter((z,j)=>z.id===x.id&&z.day===dayKey()&&j!==Number(i)).reduce((n,z)=>n+(u==='minute'?(Number(z.seconds)||0)/60:(Number(z.amount)||0)),0);if(other+value>goldGoalFor(x,monthKey())+1e-9){alert('Altın tik günlük üst sınırını aşan kayıt kabul edilmedi.');return;}}if(u==='minute'){s.seconds=Math.round(value*60);if(Number(s.minSessionSeconds)>0)s.sessionPassed=s.seconds>=Number(s.minSessionSeconds);}else s.amount=value;if(s.day===dayKey()&&goldGoalFor(x,monthKey())>0){x.goldLockUntil=dailyValue(x.id,dayKey())+1e-9>=goldGoalFor(x,monthKey())?goldLockUntilForToday():0;}save();renderAll()}else alert('Lütfen sıfırdan büyük geçerli bir değer gir.')
 }
-function deleteSession(i){const s=db.sessions[Number(i)],x=s&&db.items.find(a=>a.id===s.id);if(!s)return;if(confirm('Bu seans kaydı kalıcı olarak silinsin mi? Yanlışlıkla açık kalan kronometrenin süresini buradan silebilirsin.')){db.sessions.splice(Number(i),1);if(x&&s.day===dayKey()&&goldGoalFor(x,monthKey())>0&&dailyValue(x.id,dayKey())+1e-9<goldGoalFor(x,monthKey()))x.goldLockUntil=0;save();renderAll()}}
+function deleteSession(i){
+ const s=db.sessions[Number(i)],x=s&&db.items.find(a=>a.id===s.id);if(!s)return;
+ if(!confirm('Bu seans kaydı kalıcı olarak silinsin mi? Silme sonrası günlük hedef ve takvim tiki yeniden hesaplanır.'))return;
+ db.sessions.splice(Number(i),1);
+ if(x){
+  const goal=x.marathonMode?goalForDate(x,s.day):goldGoalFor(x,monthKey(s.day));
+  const actual=dailyValue(x.id,s.day);
+  // Silinen seans sonrası hedef artık karşılanmıyorsa o güne ait tamamlandı işaretini kaldır.
+  if(goal>0&&actual+1e-9<goal){
+   if(Array.isArray(x.dailyOnlyDoneDays))x.dailyOnlyDoneDays=x.dailyOnlyDoneDays.filter(k=>k!==s.day);
+   if(s.day===dayKey())x.goldLockUntil=0;
+  }
+ }
+ save();renderAll();
+}
 function fillSelects(){
   let cal=$('calWho'),cv=cal.value;
   cal.innerHTML='<option value="all">Tüm sorumluluklar</option>'+db.items.filter(x=>!x.archived).map(x=>`<option value="${x.id}">${esc(x.name)} · ${unitLabel(unitOf(x))}</option>`).join('');
@@ -1321,10 +1348,22 @@ function goldGoalFor(x,mk=monthKey()){
  if(prior)return Math.max(0,Number(goals[prior])||0);
  const legacy=Number(x.goldDailyGoal);return Number.isFinite(legacy)&&legacy>0?legacy:0;
 }
+function dailyWorkCap(x,k=dayKey()){
+ if(!x)return 0;
+ return x.marathonMode?Math.max(0,Number(marathonTargetFor(x,k))||0):Math.max(0,Number(goldGoalFor(x,monthKey(k)))||0);
+}
+function remainingWorkSeconds(x,k=dayKey()){
+ if(!x||unitOf(x)!=='minute')return Infinity;
+ const cap=dailyWorkCap(x,k);
+ if(cap<=0)return Infinity;
+ const logged=db.sessions.filter(s=>s.id===x.id&&s.day===k&&(s.unit||'minute')==='minute').reduce((n,s)=>n+(Number(s.seconds)||0),0);
+ const live=k===dayKey()&&x.running?Math.max(0,elapsed(x)):0;
+ return Math.max(0,Math.floor(cap*60-logged-live));
+}
 function goldLockUntilForToday(){return startOfDay(addDaysKey(dayKey(),1))+60*1000;}
 function goldLockMessage(){toast('ne ulaştın. Bugünlük tamam! Yarın 00:01’de tekrar gelebilirsin.');}
 function goldTodayValue(x){return dailyValue(x.id,dayKey());}
-function goldRemainingToday(x){const goal=goldGoalFor(x,monthKey());return goal>0?Math.max(0,goal-goldTodayValue(x)):Infinity;}
+function goldRemainingToday(x){const goal=dailyWorkCap(x,dayKey());return goal>0?Math.max(0,goal-goldTodayValue(x)):Infinity;}
 function goldIsLocked(x){
  if(!x)return false;
  const goal=goldGoalFor(x,monthKey());
@@ -1338,9 +1377,9 @@ function lockGoldToday(x){if(!x||goldGoalFor(x,monthKey())<=0)return;x.goldLockU
 function guardGoldEntry(x){if(goldIsLocked(x)){goldLockMessage();return false;}return true;}
 function enforceGoldTimerLimits(){
  const today=dayKey();let changed=false;
- db.items.filter(x=>!x.archived&&goldGoalFor(x,monthKey())>0).forEach(x=>{if(goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey())&&Number(x.goldLockUntil)<=Date.now()){x.goldLockUntil=goldLockUntilForToday();changed=true;}});
- db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running&&goldGoalFor(x,monthKey())>0).forEach(x=>{
-  const goalSeconds=goldGoalFor(x,monthKey())*60;
+ db.items.filter(x=>!x.archived&&dailyWorkCap(x,today)>0).forEach(x=>{if(goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey())&&Number(x.goldLockUntil)<=Date.now()){x.goldLockUntil=goldLockUntilForToday();changed=true;}});
+ db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running&&dailyWorkCap(x,today)>0).forEach(x=>{
+  const goalSeconds=dailyWorkCap(x,today)*60;
   const logged=db.sessions.filter(z=>z.id===x.id&&z.day===today&&(z.unit||'minute')==='minute').reduce((n,z)=>n+(Number(z.seconds)||0),0);
   const live=Math.max(0,elapsed(x));
   const remaining=Math.max(0,goalSeconds-logged);
@@ -1362,6 +1401,8 @@ function goldMonthlyEditorRows(x,count=12){
 function toggleGoldMonthlyEditor(){
  const host=$('goldMonthlyEditor'),select=$('goldWho');if(!host||!select)return;
  if(select.value==='all'){toast('Önce tek bir sorumluluk seç.');return;}
+ const selected=db.items.find(a=>a.id===select.value);
+ if(selected?.marathonMode){toast('Gün maratonu aktif. Aylık hedefler bu sorumluluk için geçici olarak kilitli.');return;}
  host.hidden=!host.hidden;if(!host.hidden)renderGoldMonthlyEditor();
 }
 function renderGoldMonthlyEditor(){
@@ -1370,12 +1411,14 @@ function renderGoldMonthlyEditor(){
  host.innerHTML=`<div class="monthlyGoalEditor"><div class="monthlyGoalIntro">${esc(x.name)} için her ayın altın madalyon hedefini ayrı belirle. Örneğin ocak 30, şubat 60 dakika. Değişiklikler yalnızca seçilen ayı ve sonraki aylarda ayrıca tanımlanmamış hedefleri etkiler.</div><div class="monthlyGoalRows">${rows.map(r=>`<label class="monthlyGoalRow"><span>${new Intl.DateTimeFormat('tr-TR',{month:'long',year:'numeric'}).format(new Date(r.key+'-01T00:00:00'))}</span><span class="monthlyGoalInput"><input class="field" type="number" min="0" step="0.1" data-gold-month="${r.key}" value="${r.value}"><small>${label}/gün</small></span></label>`).join('')}</div><button class="primary" onclick="saveGoldMonthlyGoals('${x.id}')">Aylık hedefleri kaydet</button></div>`;
 }
 function saveGoldMonthlyGoals(id){
- const x=db.items.find(a=>a.id===id);if(!x)return;const inputs=[...document.querySelectorAll('[data-gold-month]')],updates=[];
+ const x=db.items.find(a=>a.id===id);if(!x)return;
+ if(x.marathonMode){toast('Gün maratonu aktifken aylık hedefler değiştirilemez.');return;}
+ const inputs=[...document.querySelectorAll('[data-gold-month]')],updates=[];
  for(const input of inputs){const value=Number(input.value.replace(',','.'));if(!Number.isFinite(value)||value<0){alert('Aylık altın hedef 0 veya daha büyük olmalı.');return;}updates.push([input.dataset.goldMonth,value]);}
  x.goldMonthlyGoals=x.goldMonthlyGoals||{};updates.forEach(([mk,value])=>x.goldMonthlyGoals[mk]=value);
  x.goldDailyGoal=goldGoalFor(x,monthKey());save();renderGoldCalendar();renderGoldMonthlyEditor();toast('Aylık madalyon hedefleri kaydedildi');
 }
-function renderGoldCalendar(){const k=trackerDayKey(),mk=monthKey(k),eligible=db.items.filter(x=>!x.archived&&goldGoalFor(x,mk)>0&&k>=String(x.createdAt||k).slice(0,10));const rows=eligible.map(x=>{const value=dailyValue(x.id,k),goal=goldGoalFor(x,mk),won=value+1e-9>=goal;return `<div class="goldRow"><span><strong>${esc(x.name)}</strong><br><small class="muted">${formatTrackerValue(x,value)} / ${goal} ${unitLabel(unitOf(x))}</small></span><span class="goldMark">${won?'🏅':'·'}</span></div>`;}).join('');const d=$('goldToday');if(d)d.textContent=new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'short',year:'numeric'}).format(trackerDate);const host=$('goldDayInfo');if(host)host.innerHTML=rows||'<p class="muted">Bu tarihte hırslı hedef tanımlı sorumluluk yok.</p>';}
+function renderGoldCalendar(){const k=trackerDayKey(),eligible=db.items.filter(x=>!x.archived&&(x.marathonMode?goalForDate(x,k):goldGoalFor(x,monthKey(k)))>0&&k>=String(x.createdAt||k).slice(0,10));const rows=eligible.map(x=>{const value=dailyValue(x.id,k),goal=x.marathonMode?goalForDate(x,k):goldGoalFor(x,monthKey(k)),won=value+1e-9>=goal;return `<div class="goldRow"><span><strong>${esc(x.name)}</strong><br><small class="muted">${formatTrackerValue(x,value)} / ${goal} ${unitLabel(unitOf(x))}${x.marathonMode?' · Gün maratonu':''}</small></span><span class="goldMark">${won?'🏅':'·'}</span></div>`;}).join('');const d=$('goldToday');if(d)d.textContent=new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'short',year:'numeric'}).format(trackerDate);const host=$('goldDayInfo');if(host)host.innerHTML=rows||'<p class="muted">Bu tarihte hırslı hedef tanımlı sorumluluk yok.</p>';}
 
 function toggleGoldCalendar(){showTrackerPanel('goldCalendarEmbed');}
 
