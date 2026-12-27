@@ -693,6 +693,7 @@ function addAmount(id){
 function start(id){
   accrueBreakCredit();
   let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute')return;
+  if(goldIsLocked(x)){goldLockMessage();return;}
   if(x.homeTimerMode==='countdown'){toast('Zamanlayıcı modu açık. Kronometreyi kullanmak için önce Çalışma sayacı menüsünden Kronometreyi seç.');return;}
   if(!guardGoldEntry(x))return;if(x.running)return;
   // Duraklatılmış seans varsa sıfırlamadan kaldığı yerden devam et.
@@ -1366,18 +1367,18 @@ function goldTodayValue(x){return dailyValue(x.id,dayKey());}
 function goldRemainingToday(x){const goal=dailyWorkCap(x,dayKey());return goal>0?Math.max(0,goal-goldTodayValue(x)):Infinity;}
 function goldIsLocked(x){
  if(!x)return false;
- const goal=goldGoalFor(x,monthKey());
+ const goal=dailyWorkCap(x,dayKey());
  if(goal<=0)return false;
  // Kilit yalnızca bugünkü gerçek toplam hedefe ulaştığında geçerli.
  // Önceki kayıttan kalan goldLockUntil, kayıt düzenlendiğinde/silindiğinde
  // hedefin altına düşülse bile kullanıcıyı gün sonuna kadar kilitlememeli.
  return goldTodayValue(x)+1e-9>=goal;
 }
-function lockGoldToday(x){if(!x||goldGoalFor(x,monthKey())<=0)return;x.goldLockUntil=goldLockUntilForToday();save();}
+function lockGoldToday(x){if(!x||dailyWorkCap(x,dayKey())<=0)return;x.goldLockUntil=goldLockUntilForToday();save();}
 function guardGoldEntry(x){if(goldIsLocked(x)){goldLockMessage();return false;}return true;}
 function enforceGoldTimerLimits(){
  const today=dayKey();let changed=false;
- db.items.filter(x=>!x.archived&&dailyWorkCap(x,today)>0).forEach(x=>{if(goldTodayValue(x)+1e-9>=goldGoalFor(x,monthKey())&&Number(x.goldLockUntil)<=Date.now()){x.goldLockUntil=goldLockUntilForToday();changed=true;}});
+ db.items.filter(x=>!x.archived&&dailyWorkCap(x,today)>0).forEach(x=>{if(goldTodayValue(x)+1e-9>=dailyWorkCap(x,today)&&Number(x.goldLockUntil)<=Date.now()){x.goldLockUntil=goldLockUntilForToday();changed=true;}});
  db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running&&dailyWorkCap(x,today)>0).forEach(x=>{
   const goalSeconds=dailyWorkCap(x,today)*60;
   const logged=db.sessions.filter(z=>z.id===x.id&&z.day===today&&(z.unit||'minute')==='minute').reduce((n,z)=>n+(Number(z.seconds)||0),0);
