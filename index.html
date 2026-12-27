@@ -2021,12 +2021,17 @@ function lockGoldToday(x){
 }
 function enforceGoldTimerLimits(){
  const today=dayKey();let changed=false;
- db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running).forEach(x=>{
-  const goal=goldGoalFor(x,monthKey());
-  if(goal<=0)return;
+ // Aktif hedef (maraton veya aylık) tek kaynak kabul edilir.
+ db.items.filter(x=>!x.archived&&dailyWorkCap(x,today)>0).forEach(x=>{
+  if(goldTodayValue(x)+1e-9>=dailyWorkCap(x,today)&&Number(x.goldLockUntil)<=Date.now()){
+   x.goldLockUntil=goldLockUntilForToday();changed=true;
+  }
+ });
+ db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running&&dailyWorkCap(x,today)>0).forEach(x=>{
+  const goalSeconds=dailyWorkCap(x,today)*60;
   const logged=db.sessions.filter(z=>z.id===x.id&&z.day===today&&(z.unit||'minute')==='minute')
    .reduce((n,z)=>n+(Number(z.seconds)||0),0);
-  const remaining=Math.max(0,Math.floor(goal*60-logged));
+  const remaining=Math.max(0,goalSeconds-logged);
   const live=Math.max(0,elapsed(x));
   if(live+0.25<remaining)return;
   if(remaining>0){
