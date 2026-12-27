@@ -249,6 +249,30 @@ input,select,textarea,button{max-width:100%;min-width:0}
 
 .body-food-check{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px}.body-food-check>label{width:100%;box-sizing:border-box;flex:none}.body-swap{display:block;width:100%;min-width:0;margin:0;box-sizing:border-box}.body-swap summary{max-width:max-content}.body-swap summary{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:13px;font-weight:650;cursor:pointer;list-style:none}.body-swap summary::-webkit-details-marker{display:none}.body-swap[open] summary{margin-bottom:7px}.body-swap select{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:10px 32px 10px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:14px;white-space:normal}.body-food-check{min-width:0}.body-cal-day{cursor:pointer}.body-cal-day.selected{outline:2px solid var(--accent);outline-offset:1px;background:var(--panel)}.body-calendar-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}.body-calendar-tabs button{padding:9px 5px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:12px;font-weight:700}.body-calendar-tabs button.active{background:var(--accent);color:white;border-color:var(--accent)}.body-day-detail{display:grid;gap:9px}.body-day-detail .body-entry{align-items:center}
 </style>
+
+<style>
+/* Zamanlayıcı/kronometre kontrol geri bildirimi */
+.homeTimer button,.itemtop button.start{
+ transition:transform .12s ease,filter .12s ease,box-shadow .12s ease,opacity .12s ease;
+ cursor:pointer;
+}
+.homeTimer button:not(:disabled):hover,.itemtop button.start:not(:disabled):hover{
+ filter:brightness(1.16);box-shadow:0 3px 10px rgba(0,0,0,.22);
+}
+.homeTimer button:not(:disabled):active,.itemtop button.start:not(:disabled):active{
+ transform:translateY(1px) scale(.97);filter:brightness(.92);
+}
+.homeTimer button:disabled,.itemtop button.start:disabled{
+ opacity:.38;cursor:not-allowed;filter:grayscale(.35);box-shadow:none;
+}
+.homeTimer select:focus,.homeTimer input:focus{
+ outline:2px solid var(--accent,#7894ff);outline-offset:2px;
+}
+.homeTimer button:focus-visible,.itemtop button.start:focus-visible{
+ outline:2px solid var(--accent,#7894ff);outline-offset:2px;
+}
+</style>
+
 </head>
 <body>
 <div class="app" id="app">
@@ -362,7 +386,41 @@ function goalForMonth(x,mk=monthKey()){
   const prior=Object.keys(goals).filter(k=>k<=mk&&Number(goals[k])>0).sort().pop();
   return prior?Number(goals[prior]):(Number(x.daily)>0?Number(x.daily):1);
 }
-function goalForDate(x,k){return goalForMonth(x,monthKey(k))}
+function marathonTargetFor(x,k){
+  if(!x||!x.marathonMode)return null;
+  const start=String(x.marathonStartDate||x.createdAt||dayKey()).slice(0,10);
+  if(k<start)return Number(x.marathonBase)||1;
+  const elapsedDays=Math.max(0,Math.floor((new Date(k+'T00:00:00')-new Date(start+'T00:00:00'))/86400000));
+  const interval=Math.max(1,Math.floor(Number(x.marathonEveryDays)||1));
+  const base=Math.max(1,Number(x.marathonBase)||1);
+  return base+Math.floor(elapsedDays/interval);
+}
+function goalForDate(x,k){
+  const marathon=marathonTargetFor(x,k);
+  return marathon===null?goalForMonth(x,monthKey(k)):marathon;
+}
+function setMarathonMode(id,enabled){
+  const x=db.items.find(a=>a.id===id);if(!x)return;
+  const wasEnabled=!!x.marathonMode;
+  x.marathonMode=!!enabled;
+  if(enabled){
+    // Daha önce başlatılmış maratonun başlangıç tarihini koru.
+    // Yanlışlıkla kapatılıp yeniden açılması ilerleme takvimini sıfırlamasın.
+    if(!x.marathonStartDate)x.marathonStartDate=dayKey();
+    x.marathonBase=Math.max(1,Number(x.marathonBase)||1);
+    x.marathonEveryDays=Math.max(1,Math.floor(Number(x.marathonEveryDays)||1));
+  }
+  save();renderAll();
+  toast(enabled?(wasEnabled?'Gün maratonu etkin. Mevcut ilerlemen korundu.':'Gün maratonu başladı! İlk hedefin '+x.marathonBase+' '+unitLabel(unitOf(x))+'.'):'Gün maratonu duraklatıldı. Kayıtların ve başlangıç tarihin korundu.');
+}
+function saveMarathonSettings(id){
+  const x=db.items.find(a=>a.id===id);if(!x)return;
+  const base=Number($('marathonBase_'+id)?.value);
+  const every=Number($('marathonEvery_'+id)?.value);
+  if(!Number.isFinite(base)||base<1||!Number.isInteger(every)||every<1){toast('Başlangıç hedefi ve artış aralığı en az 1 olmalı.');return;}
+  x.marathonBase=base;x.marathonEveryDays=every;
+  save();renderAll();toast('Gün maratonu ayarları kaydedildi.');
+}
 function addDaysKey(k,n){
   const d=new Date(k+'T00:00:00');d.setDate(d.getDate()+n);return dayKey(d);
 }
@@ -629,7 +687,9 @@ function addAmount(id){
 }
 function start(id){
   accrueBreakCredit();
-  let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute')return;if(!guardGoldEntry(x))return;if(x.running)return;
+  let x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute')return;
+  if(x.homeTimerMode==='countdown'){toast('Zamanlayıcı modu açık. Kronometreyi kullanmak için önce Çalışma sayacı menüsünden Kronometreyi seç.');return;}
+  if(!guardGoldEntry(x))return;if(x.running)return;
   // Duraklatılmış seans varsa sıfırlamadan kaldığı yerden devam et.
   if(x.paused===true&&x.sessionStartedAt&&Number(x.elapsed)>0){
     x.started=Date.now();x.running=true;x.paused=false;
@@ -687,13 +747,7 @@ function finish(id){
   }else return;
   const goldGoal=goldGoalFor(x,monthKey()),loggedToday=db.sessions.filter(z=>z.id===x.id&&z.day===dayKey()&&(z.unit||'minute')==='minute').reduce((n,z)=>n+(Number(z.seconds)||0),0);
   if(goldGoal>0)seconds=Math.min(seconds,Math.max(0,Math.floor(goldGoal*60-loggedToday)));
-  const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;
-  const passed=!minSec||seconds>=minSec;
-  if(seconds>0&&minSec&&!passed){
-    const confirmStop=confirm('Minimum seans süresine henüz ulaşmadın.\nGeçen süre: '+fmt(seconds)+'\nMinimum süre: '+fmt(minSec)+'\n\nYine de seansı bitirmek istiyor musun?\n\nTamam: Seansı bitir ve ✕ olarak kaydet.\nİptal: Seansa devam et.');
-    if(!confirmStop)return;
-  }
-  if(seconds>0){db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:dayKey(new Date(x.sessionStartedAt||x.started||Date.now())),seconds,startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:passed});}
+  if(seconds>0){db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:dayKey(new Date(x.sessionStartedAt||x.started||Date.now())),seconds,startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now()});}
   x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.paused=true;x.running=false;x.activeGoalId='';
   persistRunningTimerCheckpoint();
 
@@ -714,7 +768,7 @@ function archive(id){
   if(!confirm(x.name+' arşive taşınsın mı?\n\nArşiv, sorumluluğu ana listeden kaldırır. Geçmiş kayıtların saklanır ve istediğinde geri yükleyebilirsin.'))return;
   if(unitOf(x)==='minute'&&(x.running||x.paused)&&elapsed(x)>0){
     const seconds=Math.floor(elapsed(x)),first=x.sessionStartedAt||x.started||Date.now();
-    const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,day:dayKey(new Date(first)),seconds,startedAt:first,endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:!minSec||seconds>=minSec});
+    const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,day:dayKey(new Date(first)),seconds,startedAt:first,endedAt:Date.now()});
   }
   x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.running=false;x.paused=true;
   x.archived=true;persistRunningTimerCheckpoint();save();current=null;go('home');toast('Sorumluluk arşive taşındı');
@@ -732,6 +786,75 @@ function dragResponsibility(e){draggingResponsibility=e.currentTarget.dataset.it
 function allowResponsibilityDrop(e){e.preventDefault();e.dataTransfer.dropEffect='move'}
 function dropResponsibility(e){e.preventDefault();let from=draggingResponsibility||e.dataTransfer.getData('text/plain'),to=e.currentTarget.dataset.itemId;if(!from||!to||from===to)return;let active=db.items.filter(x=>!x.archived),a=active.findIndex(x=>x.id===from),b=active.findIndex(x=>x.id===to);if(a<0||b<0)return;let moved=active.splice(a,1)[0];active.splice(b,0,moved);let archived=db.items.filter(x=>x.archived);db.items=[...active,...archived];save();renderHome()}
 function clearResponsibilityDrag(){draggingResponsibility=null;document.querySelectorAll('.item.dragging').forEach(x=>x.classList.remove('dragging'))}
+function setHomeTimerMode(id,mode){
+ const x=db.items.find(a=>a.id===id);if(!x||!['stopwatch','countdown'].includes(mode))return;
+ if(x.countdownRunning){toast('Önce zamanlayıcıyı duraklat.');renderHome();return;}
+ if(mode==='countdown'&&x.running){toast('Önce kronometre seansını bitir ve kaydet.');renderHome();return;}
+ x.homeTimerMode=mode;
+ if(mode==='countdown'&&!x.countdownRemaining&&!x.countdownDone)x.countdownDuration=Number(x.countdownDuration)||1500;
+ save();renderHome();toast(mode==='countdown'?'Zamanlayıcı modu seçildi. Kronometre düğmesi devre dışı.':'Kronometre modu seçildi.');
+}
+function countdownValue(x){
+ let n=Math.max(0,Number(x.countdownRemaining)||0);
+ if(x.countdownRunning&&x.countdownStarted)n=Math.max(0,n-(Date.now()-x.countdownStarted)/1000);
+ return n;
+}
+function setCountdownDuration(id,value){
+ const x=db.items.find(a=>a.id===id);if(!x||x.countdownRunning)return;
+ const mins=Number(String(value).replace(',','.'));
+ if(!Number.isFinite(mins)||mins<=0){toast('Süre 0’dan büyük olmalı.');renderHome();return;}
+ x.countdownDuration=Math.round(mins*60);
+ x.countdownRemaining=x.countdownDuration;
+ x.countdownDone=false;
+ save();
+}
+function startCountdown(id){
+ const x=db.items.find(a=>a.id===id);if(!x||unitOf(x)!=='minute'||!guardGoldEntry(x))return;
+ if(x.running){toast('Önce kronometre seansını bitir.');return;}
+ if(x.countdownRunning)return;
+ if(!x.countdownRemaining||x.countdownDone){
+  const mins=Number($('countdownMinutes_'+id)?.value);
+  if(!Number.isFinite(mins)||mins<=0){toast('Geçerli bir dakika gir.');return;}
+  x.countdownDuration=Math.round(mins*60);x.countdownRemaining=x.countdownDuration;x.countdownDone=false;
+ }
+ x.countdownStarted=Date.now();x.countdownRunning=true;x.homeTimerMode='countdown';save();renderHome();toast('Zamanlayıcı başladı.');
+}
+function pauseCountdown(id){
+ const x=db.items.find(a=>a.id===id);if(!x||!x.countdownRunning)return;
+ x.countdownRemaining=countdownValue(x);x.countdownRunning=false;x.countdownStarted=0;save();renderHome();toast('Zamanlayıcı duraklatıldı. Kalan süre korundu.');
+}
+function saveCountdown(id){
+ const x=db.items.find(a=>a.id===id);if(!x||!x.countdownDone)return;
+ if(!guardGoldEntry(x))return;
+ const seconds=Math.max(0,Math.floor(Number(x.countdownDuration)||0));
+ if(seconds<=0){toast('Kaydedilecek süre bulunamadı.');return;}
+ const logged=db.sessions.filter(s=>s.id===id&&s.day===dayKey()&&(s.unit||'minute')==='minute').reduce((n,s)=>n+(Number(s.seconds)||0),0);
+ const cap=goldGoalFor(x,monthKey()),allowed=cap>0?Math.max(0,Math.floor(cap*60-logged)):seconds;
+ const actual=Math.min(seconds,allowed);
+ if(actual>0)db.sessions.push({id:x.id,unit:'minute',day:dayKey(),seconds:actual,startedAt:Date.now()-seconds*1000,endedAt:Date.now(),source:'countdown'});
+ x.countdownRemaining=0;x.countdownStarted=0;x.countdownRunning=false;x.countdownDone=false;x.countdownDuration=1500;
+ if(cap>0&&dailyValue(id,dayKey())+1e-9>=cap)x.goldLockUntil=goldLockUntilForToday();
+ save();renderAll();toast('Zamanlayıcı süresi kaydedildi.');
+}
+function tickCountdowns(){
+ let completed=false;
+ db.items.filter(x=>x.countdownRunning).forEach(x=>{
+  const left=countdownValue(x);
+  if(left<=0){
+   x.countdownRemaining=0;x.countdownRunning=false;x.countdownStarted=0;x.countdownDone=true;completed=true;
+   toast(x.name+': süre doldu. Kaydet düğmesine basarak çalışmanı kaydedebilirsin.');
+  }
+ });
+ if(completed){save();renderHome();}
+}
+function updateHomeTimerDisplays(){
+ db.items.filter(x=>!x.archived&&unitOf(x)==='minute').forEach(x=>{
+  const countdown=document.querySelector(`[data-countdown-display="${x.id}"]`);
+  if(countdown)countdown.textContent=fmt(countdownValue(x));
+  const stopwatch=document.querySelector(`[data-stopwatch-display="${x.id}"]`);
+  if(stopwatch)stopwatch.textContent=fmt((x.running||x.paused)?elapsed(x):0);
+ });
+}
 function renderHome(){
   $('todayTotal').textContent=fmt(allToday());
   let arr=db.items.filter(x=>!x.archived);
@@ -746,12 +869,15 @@ function renderHome(){
     let goal=u==='minute'?(x.longGoal??((x.hours||100)*60)):(x.longGoal??100);
     let met=value+1e-9>=quota,progress=`${Number(value.toFixed(1))} ${unitLabel(u)} / ${quota} ${unitLabel(u)}`;
     let timer=fmt((x.running||x.paused)?elapsed(x):0),remaining=Math.max(0,quota-value);
+    let countdownRemaining=Math.max(0,Number(x.countdownRemaining)||0);
+    if(x.countdownRunning&&x.countdownStarted)countdownRemaining=Math.max(0,countdownRemaining-(Date.now()-x.countdownStarted)/1000);
+    let countdownText=fmt(countdownRemaining);
     let currentMonthName=new Intl.DateTimeFormat('tr-TR',{month:'long',year:'numeric'}).format(new Date(dayKey()+'T00:00:00'));
     let monthGoalText=`${currentMonthName} hedefi: ${quota} ${unitLabel(u)}/gün`;
-    let timerBlock=u==='minute'?`<div class="homeTimer"><span class="timerLabel">Kronometre</span><strong>${timer}</strong><button class="smallbtn" onclick="editTimer('${x.id}')">Süreyi düzenle</button></div><div class="monthCommitment">${monthGoalText}</div>`:
+    let timerBlock=u==='minute'?`<div class="homeTimer"><div class="row" style="justify-content:space-between;align-items:center"><span class="timerLabel">Çalışma sayacı</span><select class="field" style="width:auto;margin:0" onchange="setHomeTimerMode('${x.id}',this.value)"><option value="stopwatch" ${(x.homeTimerMode||'stopwatch')==='stopwatch'?'selected':''}>Kronometre</option><option value="countdown" ${x.homeTimerMode==='countdown'?'selected':''}>Zamanlayıcı</option></select></div>${x.homeTimerMode==='countdown'?`<strong data-countdown-display="${x.id}">${countdownText}</strong><div class="row" style="gap:6px;flex-wrap:wrap"><input class="field" style="width:90px;margin:0" type="number" min="1" step="1" id="countdownMinutes_${x.id}" value="${Math.max(1,Math.ceil((Number(!x.countdownDone&&x.countdownRemaining>0&&!x.countdownRunning?x.countdownRemaining:x.countdownDuration)||1500)/60))}" onchange="setCountdownDuration('${x.id}',this.value)" ${x.countdownRunning?'disabled':''}><span class="muted">dakika</span><button class="smallbtn" onclick="startCountdown('${x.id}')" ${x.countdownRunning?'disabled':''}>▶ Başlat</button><button class="smallbtn" onclick="pauseCountdown('${x.id}')" ${x.countdownRunning?'':'disabled'}>Duraklat</button><button class="smallbtn" onclick="saveCountdown('${x.id}')" ${x.countdownDone?'':'disabled'}>Kaydet</button></div>`:`<strong data-stopwatch-display="${x.id}">${timer}</strong><div class="row" style="gap:6px"><button class="smallbtn" onclick="${x.running?'finish':'start'}('${x.id}')">${x.running?'■ Bitir ve kaydet':'▶ Başlat'}</button><button class="smallbtn" onclick="editTimer('${x.id}')">Süreyi düzenle</button></div>`}</div><div class="monthCommitment">${monthGoalText}</div>`:
       `<div class="homeTimer"><span class="muted">Manuel ekleme</span><button class="smallbtn" onclick="addAmount('${x.id}')">＋ ${unitLabel(u)} ekle</button></div><div class="monthCommitment">${monthGoalText}</div>`;
     let longText=u==='minute'?`${(long/3600).toFixed(1)} / ${(goal/60).toFixed(1)} saat`:`${Number(long.toFixed(1))} / ${goal} ${unitLongLabel(u)}`;
-    return `<div class="item" draggable="true" data-item-id="${x.id}" ondragstart="dragResponsibility(event)" ondragover="allowResponsibilityDrop(event)" ondrop="dropResponsibility(event)" ondragend="clearResponsibilityDrag()"><div class="itemtop"><span class="dragHandle" title="Sürükleyerek sırala">⠿</span><span class="dot" style="background:${x.color}"></span><span class="name" onclick="openDetail('${x.id}')">${esc(x.name)}</span>${u==='minute'?`<button class="start" aria-label="${x.running?'Bitir ve kaydet':'Başlat'}" onclick="${x.running?'finish':'start'}('${x.id}')">${x.running?'■':'▶'}</button>`:''}</div>${timerBlock}<div class="numbers"><strong>${progress}</strong><span class="muted">${met?'✓ Hedef günü tamamlandı':`${Number(Math.max(0,quota-value).toFixed(1))} ${unitLabel(u)} kaldı`}</span></div><div class="bar"><i style="width:${pct}%;background:${x.color}"></i></div><div class="long"><span>Minimum seans</span><strong>${u==='minute'?(x.minSessionMinutes?x.minSessionMinutes+' dakika':'Kapalı'):'Uygulanmaz'}</strong></div><div class="long"><span>Uzun vadeli hedef</span><strong>${longText} · %${Math.min(100,long/goal*100).toFixed(1)}</strong></div><div class="long"><span>🔥 Güncel seri</span><strong>${streakFor(x.id).current} gün · Rekor ${streakFor(x.id).best} gün</strong></div></div>`
+    return `<div class="item" draggable="true" data-item-id="${x.id}" ondragstart="dragResponsibility(event)" ondragover="allowResponsibilityDrop(event)" ondrop="dropResponsibility(event)" ondragend="clearResponsibilityDrag()"><div class="itemtop"><span class="dragHandle" title="Sürükleyerek sırala">⠿</span><span class="dot" style="background:${x.color}"></span><span class="name" onclick="openDetail('${x.id}')">${esc(x.name)}</span>${u==='minute'?`<button class="start" aria-label="${x.running?'Bitir ve kaydet':'Başlat'}" title="${x.homeTimerMode==='countdown'?'Zamanlayıcı modunda kronometre kapalı':'Kronometreyi başlat'}" ${x.homeTimerMode==='countdown'?'disabled':''} onclick="${x.running?'finish':'start'}('${x.id}')">${x.running?'■':'▶'}</button>`:''}</div>${timerBlock}<div class="marathonSettings" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>🏃 Gün maratonu</strong><label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" ${x.marathonMode?'checked':''} onchange="setMarathonMode('${x.id}',this.checked)"> Aktif</label></div>${x.marathonMode?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><label class="muted">Başlangıç</label><input class="field" id="marathonBase_${x.id}" type="number" min="1" step="0.1" value="${Number(x.marathonBase)||1}" style="width:76px;margin:0"><label class="muted">Her</label><select class="field" id="marathonEvery_${x.id}" style="width:auto;margin:0">${[1,2,3,4,5,6,7,10,14,30].map(n=>`<option value="${n}" ${(Number(x.marathonEveryDays)||1)===n?'selected':''}>${n} gün</option>`).join('')}</select><span class="muted">+1 ${unitLabel(u)}</span><button class="smallbtn" onclick="saveMarathonSettings('${x.id}')">Kaydet</button></div><div class="muted" style="font-size:12px;margin-top:6px">Bugünkü maraton hedefi: <strong>${goalForDate(x,dayKey())} ${unitLabel(u)}</strong></div>`:`<div class="muted" style="font-size:12px;margin-top:4px">Her gün veya belirlediğin aralıkta hedefin +1 artar.</div>`}</div><div class="numbers"><strong>${progress}</strong><span class="muted">${met?'✓ Hedef günü tamamlandı':`${Number(Math.max(0,quota-value).toFixed(1))} ${unitLabel(u)} kaldı`}</span></div><div class="bar"><i style="width:${pct}%;background:${x.color}"></i></div><div class="long"><span>Uzun vadeli hedef</span><strong>${longText} · %${Math.min(100,long/goal*100).toFixed(1)}</strong></div><div class="long"><span>🔥 Güncel seri</span><strong>${streakFor(x.id).current} gün · Rekor ${streakFor(x.id).best} gün</strong></div></div>`
   }).join(''):'<div class="empty">Henüz sorumluluk eklemedin.<br>＋ Ekle düğmesiyle ilk sorumluluğunu oluştur.</div>'
 }
 function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -798,7 +924,7 @@ function statusFor(id,k){
   const legacyCutoff='2026-12-24';
   if(k<=legacyCutoff)return 'done';
   if(k>today)return 'future';
-  if(x.dailyCalendarMode==='daily-v2')return 'done';
+  if(x.dailyCalendarMode==='daily-v2'&&!x.marathonMode)return 'done';
   if(Array.isArray(x.dailyOnlyDoneDays)&&x.dailyOnlyDoneDays.includes(k))return 'done';
   const v=dailyValue(id,k),quota=goalForDate(x,k);
   if(v+1e-9>=quota)return 'done';
@@ -923,7 +1049,7 @@ function sessionStatusForDay(k,who='all'){
   const items=db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&(who==='all'||x.id===who));
   const relevant=items.flatMap(x=>db.sessions.filter(s=>s.id===x.id&&s.day===k).map(s=>({x,s})));
   if(!relevant.length)return 'none';
-  return relevant.some(({s})=>s.sessionPassed===false || (Number(s.minSessionSeconds)>0 && Number(s.seconds)<Number(s.minSessionSeconds)))?'missed':'done';
+  return 'done';
 }
 function renderSessionCalendar(){
   if(!$('sessionCalendarGrid'))return;
@@ -1188,6 +1314,7 @@ function showNextNegativePrompt(){negPromptCurrent=negPromptQueue.shift()||null;
 function answerNegativePrompt(kept){if(!negPromptCurrent)return;const p=negPromptCurrent;db.negativePrompted[p.pkey]=true;const key=negativeStatusKey(p.habitId,p.target),old=db.negativeStatuses[key];if(old!=='missed')db.negativeStatuses[key]=kept?'done':'missed';save();renderNegativeHabits();showNextNegativePrompt();}
 
 function goldGoalFor(x,mk=monthKey()){
+ if(x&&x.marathonMode&&mk===monthKey())return Math.max(0,Number(marathonTargetFor(x,dayKey()))||0);
  const goals=x.goldMonthlyGoals||{};
  if(Object.prototype.hasOwnProperty.call(goals,mk))return Math.max(0,Number(goals[mk])||0);
  const prior=Object.keys(goals).filter(k=>k<=mk&&Number(goals[k])>=0).sort().pop();
@@ -1219,14 +1346,14 @@ function enforceGoldTimerLimits(){
   const remaining=Math.max(0,goalSeconds-logged);
   if(live+0.25<remaining)return;
   const seconds=Math.max(0,Math.floor(remaining));
-  if(seconds>0){const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:today,seconds,startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:!minSec||seconds>=minSec});}
+  if(seconds>0){const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:today,seconds,startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now()});}
   x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.paused=true;x.running=false;x.activeGoalId='';x.goldLockUntil=goldLockUntilForToday();changed=true;
   toast('🏅 '+x.name+': Hırslı hedefe ulaştın. Bugünlük çalışma tamamlandı. Yarın 00:01’de tekrar açılacak.');
  });
  if(changed)save();
 }
 function goldValueFor(id,k){return dailyValue(id,k);}
-function goldStatusFor(x,k){const goal=goldGoalFor(x,monthKey(k));if(!goal||k<String(x.createdAt||dayKey()).slice(0,10))return 'none';return goldValueFor(x.id,k)+1e-9>=goal?'gold':'pending';}
+function goldStatusFor(x,k){const goal=x.marathonMode?goalForDate(x,k):goldGoalFor(x,monthKey(k));if(!goal||k<String(x.createdAt||dayKey()).slice(0,10))return 'none';return goldValueFor(x.id,k)+1e-9>=goal?'gold':'pending';}
 function goldMonthlyEditorRows(x,count=12){
  const base=monthKey(dayKey(new Date(goldMonth.getFullYear(),goldMonth.getMonth(),1))),rows=[];
  for(let i=0;i<count;i++){const d=new Date(base+'-01T00:00:00');d.setMonth(d.getMonth()+i);const mk=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;rows.push({key:mk,value:goldGoalFor(x,mk)});}
@@ -1353,7 +1480,7 @@ function splitRunningAtMidnight(){
       seconds=Math.max(0,Math.floor(Number(x.elapsed)||0));
     }
     if(seconds>0){
-      const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,day:dayKey(new Date(first)),seconds,startedAt:first,endedAt:boundary,minSessionSeconds:minSec,sessionPassed:!minSec||seconds>=minSec});
+      const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;db.sessions.push({id:x.id,day:dayKey(new Date(first)),seconds,startedAt:first,endedAt:boundary});
     }
     // The stopwatch represents the current day's uncommitted session only.
     x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.running=false;x.paused=true;changed=true;
@@ -1483,6 +1610,7 @@ function renderBreak(){
 }
 
 function tick(){
+  tickCountdowns();
   accrueBreakCredit();
   if(db.breakEndsAt&&breakRemainingSeconds()<=0)notifyBreakFinished();
   renderBreak();
@@ -1491,7 +1619,7 @@ function tick(){
   let oldDay=window.__scLastDay||dayKey();
   splitRunningAtMidnight();
   enforceGoldTimerLimits();
-  renderHome();
+  updateHomeTimerDisplays();
   if($('calendar').classList.contains('active'))renderCalendar();
   
   finalizeNegativeTimerDays();if($('negativeHabits').classList.contains('active'))updateNegativeTimerDisplays();
@@ -1818,13 +1946,61 @@ function drawBodyWeightChart(rows){const c=$('bodyWeightChart');if(!c)return;con
 
 
 // Legacy altın tik sistemi tamamen devre dışı: eski yedeklerden gelen alanlar da temizlenir.
-function goldGoalFor(){return 0;}
-function goldRemainingToday(){return Infinity;}
-function goldIsLocked(){return false;}
-function guardGoldEntry(){return true;}
-function goldLockMessage(){}
-function lockGoldToday(){}
-function refreshGoldLocks(){return false;}
+// Günlük kilit: seçili ayın günlük hedefi esas alınır.
+function goldGoalFor(x,mk=monthKey()){
+ if(!x)return 0;
+ return Math.max(0,Number(goalForMonth(x,mk))||0);
+}
+function goldLockUntilForToday(){return startOfDay(addDaysKey(dayKey(),1))+60*1000;}
+function goldTodayValue(x){return x?dailyValue(x.id,dayKey()):0;}
+function goldRemainingToday(x){
+ const goal=goldGoalFor(x,monthKey());
+ return goal>0?Math.max(0,goal-goldTodayValue(x)):Infinity;
+}
+function goldIsLocked(x){
+ if(!x)return false;
+ const goal=goldGoalFor(x,monthKey());
+ return goal>0&&goldTodayValue(x)+1e-9>=goal;
+}
+function guardGoldEntry(x){
+ if(!goldIsLocked(x))return true;
+ goldLockMessage(x);return false;
+}
+function goldLockMessage(x){
+ const name=x?.name?x.name+' · ':'';
+ toast('🔒 '+name+'Günlük hedef tamamlandı. Bugünlük çalışma bitti. Yarın tekrar görüşürüz!');
+}
+function lockGoldToday(x){
+ if(!x||!goldIsLocked(x))return;
+ x.goldLockUntil=goldLockUntilForToday();
+ save();
+}
+function enforceGoldTimerLimits(){
+ const today=dayKey();let changed=false;
+ db.items.filter(x=>!x.archived&&unitOf(x)==='minute'&&x.running).forEach(x=>{
+  const goal=goldGoalFor(x,monthKey());
+  if(goal<=0)return;
+  const logged=db.sessions.filter(z=>z.id===x.id&&z.day===today&&(z.unit||'minute')==='minute')
+   .reduce((n,z)=>n+(Number(z.seconds)||0),0);
+  const remaining=Math.max(0,Math.floor(goal*60-logged));
+  const live=Math.max(0,elapsed(x));
+  if(live+0.25<remaining)return;
+  if(remaining>0){
+   const minSec=Math.max(0,Number(x.minSessionMinutes)||0)*60;
+   db.sessions.push({id:x.id,goalId:x.activeGoalId||undefined,unit:'minute',day:today,seconds:remaining,
+    startedAt:x.sessionStartedAt||x.started||Date.now(),endedAt:Date.now(),minSessionSeconds:minSec,sessionPassed:!minSec||remaining>=minSec});
+  }
+  x.elapsed=0;x.started=0;x.sessionStartedAt=0;x.paused=true;x.running=false;x.activeGoalId='';
+  x.goldLockUntil=goldLockUntilForToday();changed=true;
+  setTimeout(()=>{toast('🔒 '+x.name+': günlük hedef tamamlandı. Yarın tekrar görüşürüz!');},0);
+ });
+ if(changed){persistRunningTimerCheckpoint();save();renderAll();}
+}
+function refreshGoldLocks(){
+ const wasRunning=db.items.some(x=>x.running);
+ enforceGoldTimerLimits();
+ return wasRunning&&db.items.some(x=>!x.running&&x.goldLockUntil===goldLockUntilForToday());
+}
 
 function migrateCumulativeCalendarToDaily(){
   const today=dayKey();
