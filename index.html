@@ -299,7 +299,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;min-height
 </div>
 </section>
 
-<section id="settings" class="page"><div class="sectionhead"><h2>Ayarlar</h2></div><div class="panel"><strong>☁️ Bulut senkronizasyonu</strong><p class="muted">Aynı hesabı telefonunda ve bilgisayarında kullanarak sorumluluk kayıtlarını eşitle. Önce e-posta ve şifrenle giriş yap veya hesap oluştur.</p><div id="cloudStatus" class="muted" style="margin:8px 0">Bağlantı hazırlanıyor…</div><div id="cloudAuthForm"><label class="muted" for="cloudEmail">E-posta</label><input class="field" id="cloudEmail" type="email" autocomplete="email" placeholder="E-posta adresin"><label class="muted" for="cloudPassword">Şifre</label><input class="field" id="cloudPassword" type="password" autocomplete="current-password" placeholder="En az 6 karakter"><div class="row"><button class="primary" onclick="cloudSignIn()">Giriş yap</button><button class="secondary" onclick="cloudSignUp()">Hesap oluştur</button></div><button class="secondary" style="margin-top:8px" onclick="cloudResetPassword()">Şifremi unuttum</button></div><div id="cloudRecoveryBox" style="display:none;margin-top:12px"><label class="muted" for="cloudNewPassword">Yeni şifre</label><input class="field" id="cloudNewPassword" type="password" autocomplete="new-password" placeholder="En az 6 karakter"><button class="primary" style="margin-top:8px" onclick="cloudUpdatePassword()">Yeni şifreyi kaydet</button></div><div id="cloudAccount" style="display:none"><div id="cloudUserEmail" class="muted" style="margin:8px 0"></div><div class="row"><button class="primary" onclick="cloudSyncNow()">Şimdi eşitle</button><button class="secondary" onclick="cloudSignOut()">Çıkış yap</button></div></div><p class="muted" style="margin-top:10px">Uygulama açıldığında veya giriş yaptığında yalnızca buluttaki kayıtlar bu cihaza indirilir. Bu cihazdaki kayıtlar hiçbir zaman otomatik olarak buluta yüklenmez. “Şimdi eşitle” düğmesiyle manuel aktarım yapabilirsin. Buluttan indirme öncesinde bu cihazdaki kayıtlar ayrı bir kurtarma kopyasına alınır. Yine de düzenli yedek almanı öneririm.</p></div><div class="panel"><strong>Görünüm</strong><p class="muted">Açık veya koyu tema seç.</p><div class="row"><button class="secondary" onclick="setTheme('light')">Açık tema</button><button class="secondary" onclick="setTheme('dark')">Koyu tema</button></div></div><div class="panel"><strong>Yedekleme</strong><p class="muted">Tüm kayıtlarını dosyaya aktar veya daha önce aldığın yedeği geri yükle.</p><div class="row"><button class="primary" onclick="backup()">Yedek oluştur</button><label class="secondary">Yedekten geri yükle<input type="file" accept="application/json" hidden onchange="restore(event)"></label></div></div><div class="panel"><strong>Excel / CSV dışa aktarma</strong><p class="muted">Kayıtlarını Excel veya başka bir tablo programında açabileceğin CSV dosyaları olarak indir. Çalışma kayıtları ve sorumluluk özeti ayrı dosyalardır.</p><div class="row"><button class="primary" onclick="exportSessionsCSV()">Çalışma kayıtlarını indir</button><button class="secondary" onclick="exportSummaryCSV()">Sorumluluk özetini indir</button></div></div><div class="panel"><strong>Arşiv</strong><div id="archiveList"></div></div><div class="panel"><strong>Veriler ve güvenlik</strong><p class="muted">Kayıtların bu cihazda IndexedDB veritabanında saklanır. Eski localStorage kayıtların ilk açılışta otomatik olarak buraya aktarılır ve eski kopya güvenlik için silinmez. Her işlemden sonra otomatik kaydedilir. Önceki kayıt durumunun bir kurtarma kopyası da tutulur. Chrome'un site/tarayıcı verilerini silmek veya cihazı değiştirmek kayıtları kaybettirebilir. Bu nedenle düzenli olarak yedek oluşturup dosyayı telefonunun dışında da sakla.</p><button class="secondary" onclick="backup()">Şimdi yedek al</button></div></section>
+<section id="settings" class="page"><div class="sectionhead"><h2>Ayarlar</h2></div><div class="panel"><strong>☁️ Bulut senkronizasyonu</strong><p class="muted">Aynı hesabı telefonunda ve bilgisayarında kullanarak sorumluluk kayıtlarını eşitle. Önce e-posta ve şifrenle giriş yap veya hesap oluştur.</p><div id="cloudStatus" class="muted" style="margin:8px 0">Bağlantı hazırlanıyor…</div><div id="cloudAuthForm"><label class="muted" for="cloudEmail">E-posta</label><input class="field" id="cloudEmail" type="email" autocomplete="email" placeholder="E-posta adresin"><label class="muted" for="cloudPassword">Şifre</label><input class="field" id="cloudPassword" type="password" autocomplete="current-password" placeholder="En az 6 karakter"><div class="row"><button class="primary" onclick="cloudSignIn()">Giriş yap</button><button class="secondary" onclick="cloudSignUp()">Hesap oluştur</button></div><button class="secondary" style="margin-top:8px" onclick="cloudResetPassword()">Şifremi unuttum</button></div><div id="cloudRecoveryBox" style="display:none;margin-top:12px"><label class="muted" for="cloudNewPassword">Yeni şifre</label><input class="field" id="cloudNewPassword" type="password" autocomplete="new-password" placeholder="En az 6 karakter"><button class="primary" style="margin-top:8px" onclick="cloudUpdatePassword()">Yeni şifreyi kaydet</button></div><div id="cloudAccount" style="display:none"><div id="cloudUserEmail" class="muted" style="margin:8px 0"></div><div class="row"><button class="primary" onclick="cloudSyncNow()">Şimdi eşitle</button><button class="secondary" onclick="cloudSignOut()">Çıkış yap</button></div></div><p class="muted" style="margin-top:10px">Uygulama açıldığında veya giriş yaptığında buluttaki kayıtlar otomatik olarak bu cihaza indirilir. Bu cihazdaki kayıtlar otomatik olarak buluta yüklenmez. “Şimdi eşitle” düğmesi yalnızca bu cihazdaki kayıtları buluta yükler; buluttan veri indirmez. Otomatik indirme öncesinde bu cihazdaki kayıtlar ayrı bir kurtarma kopyasına alınır. Yine de düzenli yedek almanı öneririm.</p></div><div class="panel"><strong>Görünüm</strong><p class="muted">Açık veya koyu tema seç.</p><div class="row"><button class="secondary" onclick="setTheme('light')">Açık tema</button><button class="secondary" onclick="setTheme('dark')">Koyu tema</button></div></div><div class="panel"><strong>Yedekleme</strong><p class="muted">Tüm kayıtlarını dosyaya aktar veya daha önce aldığın yedeği geri yükle.</p><div class="row"><button class="primary" onclick="backup()">Yedek oluştur</button><label class="secondary">Yedekten geri yükle<input type="file" accept="application/json" hidden onchange="restore(event)"></label></div></div><div class="panel"><strong>Excel / CSV dışa aktarma</strong><p class="muted">Kayıtlarını Excel veya başka bir tablo programında açabileceğin CSV dosyaları olarak indir. Çalışma kayıtları ve sorumluluk özeti ayrı dosyalardır.</p><div class="row"><button class="primary" onclick="exportSessionsCSV()">Çalışma kayıtlarını indir</button><button class="secondary" onclick="exportSummaryCSV()">Sorumluluk özetini indir</button></div></div><div class="panel"><strong>Arşiv</strong><div id="archiveList"></div></div><div class="panel"><strong>Veriler ve güvenlik</strong><p class="muted">Kayıtların bu cihazda IndexedDB veritabanında saklanır. Eski localStorage kayıtların ilk açılışta otomatik olarak buraya aktarılır ve eski kopya güvenlik için silinmez. Her işlemden sonra otomatik kaydedilir. Önceki kayıt durumunun bir kurtarma kopyası da tutulur. Chrome'un site/tarayıcı verilerini silmek veya cihazı değiştirmek kayıtları kaybettirebilir. Bu nedenle düzenli olarak yedek oluşturup dosyayı telefonunun dışında da sakla.</p><button class="secondary" onclick="backup()">Şimdi yedek al</button></div></section>
 <section id="bodyControlPage" class="page">
   <div class="body-shell">
     <div class="body-head"><div><div class="body-kicker">SAĞLIK TAKİBİ</div><div class="body-brand">Sağlık</div></div><button class="secondary" onclick="go('home')">← Ana sayfa</button></div>
@@ -1717,7 +1717,7 @@ function cloudMessage(message){const el=$('cloudStatus');if(el)el.textContent=me
 function cloudRender(){const form=$('cloudAuthForm'),account=$('cloudAccount');if(!form||!account)return;form.style.display=cloudUser?'none':'block';account.style.display=cloudUser?'block':'none';$('cloudUserEmail').textContent=cloudUser?`Giriş yapıldı: ${cloudUser.email||'hesap'}`:'';}
 function hasLocalData(data){return !!(data&&(data.items?.length||data.sessions?.length));}
 async function cloudFetch(){const {data,error}=await supabaseClient.from('app_sync').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;return data||null;}
-async function cloudUpload(){if(!cloudUser||cloudBusy)return;cloudBusy=true;try{const payload=JSON.parse(JSON.stringify(db));const {error}=await supabaseClient.from('app_sync').upsert({id:'main',user_id:cloudUser.id,data:payload,updated_at:new Date().toISOString()},{onConflict:'id'});if(error)throw error;cloudMessage('☁️ Son eşitleme: '+new Date().toLocaleString('tr-TR'));}catch(err){console.error('Bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));}finally{cloudBusy=false;}}
+async function cloudUpload(insideSync=false){if(!cloudUser||(cloudBusy&&!insideSync))return false;const ownsLock=!cloudBusy;if(ownsLock)cloudBusy=true;try{const payload=JSON.parse(JSON.stringify(db));const {error}=await supabaseClient.from('app_sync').upsert({id:'main',user_id:cloudUser.id,data:payload,updated_at:new Date().toISOString()},{onConflict:'id'});if(error)throw error;cloudMessage('☁️ Son eşitleme: '+new Date().toLocaleString('tr-TR'));return true;}catch(err){console.error('Bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));throw err;}finally{if(ownsLock)cloudBusy=false;}}
 function scheduleCloudSync(){clearTimeout(cloudTimer);/* Otomatik bulut aktarımı kapalı. */}
 async function cloudInitialSync(){
   // Açılışta yalnızca buluttan indir. Yerel veri hiçbir koşulda otomatik yüklenmez.
@@ -1751,39 +1751,19 @@ async function cloudSignOut(){const {error}=await supabaseClient.auth.signOut();
 async function cloudSyncNow(){
   if(!cloudUser){cloudMessage('Önce giriş yapmalısın.');return;}
   if(cloudBusy){cloudMessage('Bir eşitleme işlemi zaten sürüyor.');return;}
-  cloudBusy=true;
+  const confirmed=confirm('Emin misin? Bu cihazdaki mevcut kayıtlar buluta yüklenecek ve buluttaki kayıtların yerini alacak. Devam edilsin mi?');
+  if(!confirmed){cloudMessage('Buluta yükleme iptal edildi. Hiçbir veri değiştirilmedi.');return;}
   try{
-    cloudMessage('Bulut kayıtları kontrol ediliyor…');
-    const remote=await cloudFetch();
-    const remoteHas=hasLocalData(remote?.data), localHas=hasLocalData(db);
-    if(remoteHas&&localHas){
-      const useCloud=confirm('EŞİTLEME YÖNÜNÜ SEÇ\\n\\nTamam: BULUTTAKİ kayıtları bu cihaza indir. Bu cihazdaki mevcut kayıtların yerine geçer.\\n\\nİptal: BU CİHAZDAKİ kayıtları buluta yükle. Buluttaki kayıtların yerine geçer.\\n\\nVazgeçmek için bu pencerede ESC tuşuna bas.');
-      if(useCloud){
-        const backupCopy=JSON.parse(JSON.stringify(db));
-        await writeIDB(backupCopy);
-        db=JSON.parse(JSON.stringify(remote.data));
-        await writeIDB(JSON.parse(JSON.stringify(db)));
-        renderAll();
-        cloudMessage('Bulut kayıtları bu cihaza indirildi. Önceki cihaz verisi aktarım öncesinde korundu.');
-        toast('Bulut verileri bu cihaza alındı.');
-      }else{
-        const proceed=confirm('Bu cihazdaki kayıtlar buluttaki kayıtların tamamının yerine geçecek. Devam edilsin mi?');
-        if(!proceed){cloudMessage('Eşitleme iptal edildi.');return;}
-        await cloudUpload();
-        cloudMessage('Bu cihazdaki kayıtlar buluta yüklendi.');
-        toast('Bu cihaz buluta eşitlendi.');
-      }
-    }else if(localHas&&!remoteHas){
-      if(confirm('Bulutta kayıt bulunamadı. Bu cihazdaki kayıtlar buluta yüklensin mi?')){
-        await cloudUpload();toast('Bu cihaz buluta eşitlendi.');
-      }else cloudMessage('Eşitleme iptal edildi.');
-    }else if(remoteHas&&!localHas){
-      if(confirm('Bu cihazda kayıt yok. Buluttaki kayıtlar bu cihaza indirilsin mi?')){
-        db=JSON.parse(JSON.stringify(remote.data));await writeIDB(JSON.parse(JSON.stringify(db)));renderAll();toast('Bulut verileri bu cihaza alındı.');
-      }else cloudMessage('Eşitleme iptal edildi.');
-    }else cloudMessage('Her iki tarafta da aktarılacak kayıt bulunmuyor.');
-  }catch(err){console.error('Manuel bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));}
-  finally{cloudBusy=false;}
+    cloudMessage('Bu cihazdaki kayıtlar buluta yükleniyor…');
+    const ok=await cloudUpload();
+    if(ok){
+      cloudMessage('☁️ Bu cihazdaki kayıtlar buluta yüklendi. Son eşitleme: '+new Date().toLocaleString('tr-TR'));
+      toast('Bu cihazdaki kayıtlar buluta yüklendi.');
+    }
+  }catch(err){
+    console.error('Manuel bulut yükleme hatası:',err);
+    cloudMessage('Buluta yükleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));
+  }
 }
 
 async function cloudResetPassword(){
