@@ -1717,25 +1717,29 @@ function cloudMessage(message){const el=$('cloudStatus');if(el)el.textContent=me
 function cloudRender(){const form=$('cloudAuthForm'),account=$('cloudAccount');if(!form||!account)return;form.style.display=cloudUser?'none':'block';account.style.display=cloudUser?'block':'none';$('cloudUserEmail').textContent=cloudUser?`Giriş yapıldı: ${cloudUser.email||'hesap'}`:'';}
 function hasLocalData(data){return !!(data&&(data.items?.length||data.sessions?.length));}
 async function cloudFetch(){const {data,error}=await supabaseClient.from('app_sync').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;return data||null;}
-async function cloudUpload(insideSync=false){if(!cloudUser||(cloudBusy&&!insideSync))return false;const ownsLock=!cloudBusy;if(ownsLock)cloudBusy=true;try{const payload=JSON.parse(JSON.stringify(db));const {error}=await supabaseClient.from('app_sync').upsert({id:'main',user_id:cloudUser.id,data:payload,updated_at:new Date().toISOString()},{onConflict:'id'});if(error)throw error;cloudMessage('☁️ Son eşitleme: '+new Date().toLocaleString('tr-TR'));return true;}catch(err){console.error('Bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));throw err;}finally{if(ownsLock)cloudBusy=false;}}
+async function cloudUpload(insideSync=false){if(!cloudUser||(cloudBusy&&!insideSync))return false;const ownsLock=!cloudBusy;if(ownsLock)cloudBusy=true;try{const payload=JSON.parse(JSON.stringify(db));const {error}=await supabaseClient.from('app_sync').upsert({id:'main',user_id:cloudUser.id,data:payload,updated_at:(payload.cloudStamp=new Date().toISOString())},{onConflict:'id'});if(error)throw error;db.cloudStamp=payload.cloudStamp;save();cloudMessage('☁️ Son eşitleme: '+new Date().toLocaleString('tr-TR'));return true;}catch(err){console.error('Bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));throw err;}finally{if(ownsLock)cloudBusy=false;}}
 function scheduleCloudSync(){clearTimeout(cloudTimer);/* Otomatik bulut aktarımı kapalı. */}
-async function cloudInitialSync(){
+async function cloudInitialSync(auto=false){
   // Açılışta yalnızca buluttan indir. Yerel veri hiçbir koşulda otomatik yüklenmez.
   if(!cloudUser||cloudPullBusy)return;
   cloudPullBusy=true;
   try{
-    cloudMessage('Buluttaki güncel kayıtlar kontrol ediliyor…');
+    if(!auto)cloudMessage('Buluttaki güncel kayıtlar kontrol ediliyor…');
     const remote=await cloudFetch();
     if(!remote||!hasLocalData(remote.data)){
       cloudReady=true;
       cloudMessage('Bulutta indirilecek kayıt bulunamadı. Bu cihazdaki kayıtlar korundu; otomatik yükleme yapılmadı.');
       return;
     }
+    // Bulut son görülenden beri değişmediyse bu cihazdaki kayıtlara dokunma.
+    if(Date.parse(remote.updated_at)===Date.parse(db.cloudStamp)){cloudReady=true;if(!auto)cloudMessage('☁️ Buluttaki veri zaten bu cihazda.');return;}
+    // Çalışan sayaç varken arka planda veriyi değiştirme.
+    if(auto&&db.items.some(x=>x.running||x.countdownRunning)){cloudMessage('Bulutta yeni veri var. Sayaç durunca indirilecek.');return;}
     const cloudCopy=JSON.parse(JSON.stringify(remote.data));
     const localCopy=JSON.parse(JSON.stringify(db));
     // Yerel veriyi ana kayıt alanından ayrı bir kurtarma anahtarına sakla.
     await writeIDBKey({savedAt:new Date().toISOString(),reason:'automatic-cloud-download',data:localCopy},'pre-cloud-download-recovery');
-    db=cloudCopy;
+    db=cloudCopy;db.cloudStamp=remote.updated_at;
     await writeIDB(db);
     cloudReady=true;
     renderAll();
@@ -2098,7 +2102,12 @@ function refreshGoldLocks(){
 function migrateCumulativeCalendarToDaily(){}
 
 async function initializeApp(){try{idb=await openAppDB();const stored=await readIDB();if(stored&&Array.isArray(stored.items)&&Array.isArray(stored.sessions)){db=stored;}else{db=loadLegacyDB();await writeIDB(JSON.parse(JSON.stringify(db)));}}catch(err){console.error('IndexedDB başlatılamadı:',err);db=loadLegacyDB();toast('IndexedDB kullanılamıyor. Eski kayıtlar geçici olarak kullanılacak.');}db.items.forEach(x=>{delete x.goldDailyGoal;delete x.goldMonthlyGoals;delete x.goldLockUntil;delete x.goldGoal;delete x.goldTarget;x.consistencyDailyGoal=0;if(!x.unit){x.unit='minute';if(x.longGoal==null)x.longGoal=(x.hours||100)*60;}if(!x.createdAt){const first=db.sessions.filter(s=>s.id===x.id).map(s=>s.day).sort()[0];x.createdAt=first||dayKey();}if(x.minSessionMinutes==null)x.minSessionMinutes=0;if(!x.monthlyGoals||typeof x.monthlyGoals!=='object')x.monthlyGoals={};});cleanupLegacyResponsibilityData();ensureMonthlyGoals();migrateCumulativeCalendarToDaily();restoreRunningTimerCheckpoint();if(!Number(db.breakLastWorkAt))db.breakLastWorkAt=Date.now();document.documentElement.dataset.theme=db.theme||'light';splitRunningAtMidnight();$('dateLabel').textContent=new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(new Date());ensureNegativeData();finalizeNegativeTimerDays();if(db.negativeHabits.length===0)db.negativeHabits.push({id:'nh_nofap',name:'NoFap Sayacı',createdAt:dayKey()});save();renderAll();checkNegativePrompts();ticker=setInterval(tick,1000);}
-initializeApp().then(initCloud);
+initializeApp().then(initCloud).then(()=>{
+  // Açık kalan sekme de yeni bulut verisini alsın. Buradan hiçbir şey yüklenmez.
+  const pull=()=>{if(!document.hidden&&!cloudBusy)cloudInitialSync(true);};
+  document.addEventListener('visibilitychange',pull);window.addEventListener('focus',pull);window.addEventListener('online',pull);
+  setInterval(pull,30000);
+});
 </script>
 
 <script>
