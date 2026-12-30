@@ -1719,6 +1719,7 @@ function hasLocalData(data){return !!(data&&(data.items?.length||data.sessions?.
 async function cloudFetch(){const {data,error}=await supabaseClient.from('app_sync').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;return data||null;}
 async function cloudUpload(insideSync=false){if(!cloudUser||(cloudBusy&&!insideSync))return false;const ownsLock=!cloudBusy;if(ownsLock)cloudBusy=true;try{const payload=JSON.parse(JSON.stringify(db));const {error}=await supabaseClient.from('app_sync').upsert({id:'main',user_id:cloudUser.id,data:payload,updated_at:(payload.cloudStamp=new Date().toISOString())},{onConflict:'id'});if(error)throw error;db.cloudStamp=payload.cloudStamp;save();cloudMessage('☁️ Son eşitleme: '+new Date().toLocaleString('tr-TR'));return true;}catch(err){console.error('Bulut eşitleme hatası:',err);cloudMessage('Eşitleme başarısız: '+(err.message||'Bağlantıyı kontrol et'));throw err;}finally{if(ownsLock)cloudBusy=false;}}
 function scheduleCloudSync(){clearTimeout(cloudTimer);/* Otomatik bulut aktarımı kapalı. */}
+let cloudPullBusy=false;
 async function cloudInitialSync(auto=false){
   // Açılışta yalnızca buluttan indir. Yerel veri hiçbir koşulda otomatik yüklenmez.
   if(!cloudUser||cloudPullBusy)return;
